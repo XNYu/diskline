@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#1c2e25" />
+    <title>Diskline</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/tokens.css" />
+    <link rel="stylesheet" href="/app.css" />
+    <link rel="stylesheet" href="/space.css" />
+    <link rel="stylesheet" href="/rules.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div class="shell">
+      <aside>
+        <div class="wordmark" data-drag><img src="/mark.svg" alt="" width="20" height="20" />Diskline</div>
+        <button class="kbtn" id="palette-open" type="button" aria-haspopup="dialog" aria-controls="palette">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="M13.2 13.2l3.8 3.8" /></svg><span>Search</span><kbd>⌘K</kbd>
+        </button>
+        <nav aria-label="Main">
+          <button data-view="overview" aria-current="page">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.5" /><rect x="11" y="3" width="6" height="6" rx="1.5" /><rect x="3" y="11" width="6" height="6" rx="1.5" /><rect x="11" y="11" width="6" height="6" rx="1.5" /></svg><span>Overview</span>
+          </button>
+          <button data-view="space">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2" /><path d="M10 3v14M10 10h7" /></svg><span>Space</span>
+          </button>
+          <button data-view="changes">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 14l4-4 3 3 7-7" /><path d="M13 6h4v4" /></svg><span>Changes</span><span class="nav-count" id="changes-count" hidden></span>
+          </button>
+          <button data-view="rules">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M8 6V4.5h4V6M5.5 6l.8 10.5h7.4L14.5 6" /></svg><span>Cleanup</span>
+          </button>
+          <button data-view="agent">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 6l-4 4 4 4M13 6l4 4-4 4" /></svg><span>Agent</span>
+          </button>
+        </nav>
+        <div class="side-status">
+          <div class="scan-box" id="scan-box">
+            <div class="scan-label" id="scan-label">—</div>
+            <button class="side-icon" id="settings-open" type="button" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6" /><path d="M10 2.8v2M10 15.2v2M17.2 10h-2M4.8 10h-2M15.1 4.9l-1.4 1.4M6.3 13.7l-1.4 1.4M15.1 15.1l-1.4-1.4M6.3 6.3 4.9 4.9" /><circle cx="10" cy="10" r="5.2" /></svg>
+            </button>
+            <div class="scan-meter" id="scan-meter-box" hidden><i id="scan-meter"></i></div>
+          </div>
+        </div>
+      </aside>
+      <main>
+        <header data-drag>
+          <div class="hist" role="group" aria-label="History">
+            <button class="ghost icon" id="back" type="button" title="Back (⌘[)" aria-label="Back" disabled>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 15 7.5 10l5-5" /></svg>
+            </button>
+            <button class="ghost icon" id="forward" type="button" title="Forward (⌘])" aria-label="Forward" disabled>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 15 5-5-5-5" /></svg>
+            </button>
+          </div>
+          <div class="crumb"><span id="crumb-root">Diskline</span><span class="sep" aria-hidden="true">›</span><h1 id="title">Overview</h1></div>
+          <div class="header-tools">
+            <span class="sampled" id="sampled"><i class="live-dot" id="dot" hidden></i><time id="sample-time"></time></span>
+            <button class="ghost" id="rescan" title="Run a full scan">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-2-4.5" /><path d="M16 3v4h-4" /></svg>Scan
+            </button>
+          </div>
+        </header>
+        <div class="body" id="body">
+        <div id="message" role="status" hidden></div>
+
+        <section id="overview" class="view">
+          <div class="hero">
+            <div class="hero-free">
+              <div class="lab"><i class="sw free"></i>Free</div>
+              <div class="big" id="free">—</div>
+              <div class="hero-sub"><span id="used">—</span> used of <span id="total">—</span></div>
+            </div>
+            <div class="facts">
+              <div class="fact"><b id="day-delta">—</b><span>24h</span></div>
+              <div class="fact" id="freed-fact" hidden><b id="freed-week">—</b><span>freed this week</span></div>
+            </div>
+          </div>
+          <div class="capbar" id="capbar" role="img"></div>
+          <div class="legend" id="legend"></div>
+          <div class="ledger" id="ledger" hidden></div>
+          <div class="grid3">
+            <section class="panel">
+              <div class="panel-head"><h2>Largest in Home</h2><a class="link" href="#space=~">Map →</a></div>
+              <div id="home-list" class="bars"></div>
+            </section>
+            <section class="panel">
+              <div class="panel-head"><h2>24h</h2><a class="link" href="#changes">All →</a></div>
+              <div id="change-list" class="mini-list"></div>
+            </section>
+            <section class="panel">
+              <div class="panel-head">
+                <h2>Top writers</h2>
+                <div class="seg" id="modes">
+                  <button data-mode="interval" aria-pressed="true">5 min</button><button data-mode="lifetime">Lifetime</button>
+                </div>
+              </div>
+              <div id="writers" class="mini-list"></div>
+            </section>
+          </div>
+          <div class="grid3 trend-row">
+            <section class="panel span2">
+              <div class="panel-head">
+                <h2>Free space</h2>
+                <div class="seg" id="hours">
+                  <button data-hours="1">1h</button><button data-hours="24" aria-pressed="true">24h</button><button data-hours="168">7d</button><button data-hours="720">30d</button>
+                </div>
+              </div>
+              <div class="chart" id="trend"></div>
+            </section>
+            <section class="panel">
+              <div class="panel-head"><h2>Needs you</h2></div>
+              <div id="needs" class="mini-list"></div>
+            </section>
+          </div>
+          <div class="grid3 lower">
+            <section class="panel">
+              <div class="panel-head"><h2>This week</h2><button class="ghost" id="digest-now">Build now</button></div>
+              <div id="digest" class="digest"></div>
+            </section>
+            <section class="panel">
+              <div class="panel-head"><h2>Alerts</h2><a class="link" href="#settings=alerts">Settings →</a></div>
+              <div id="alert-list" class="alert-list"></div>
+            </section>
+            <section class="panel">
+              <div class="panel-head"><h2>Large files</h2></div>
+              <div id="file-list" class="mini-list"></div>
+            </section>
+          </div>
+        </section>
+
+        <section id="space" class="view" hidden>
+          <div class="sp-head">
+            <nav class="crumbs" id="crumbs" aria-label="Path"></nav>
+            <div class="seg pill" id="space-window" role="group" aria-label="Change over">
+              <button data-window="1h" aria-pressed="false">1h</button><button data-window="24h" aria-pressed="true">24h</button><button data-window="7d" aria-pressed="false">7d</button><button data-window="30d" aria-pressed="false">30d</button>
+            </div>
+            <div class="seg pill" id="space-mode" role="group" aria-label="Chart">
+              <button data-mode="ice" aria-pressed="true">Icicle</button><button data-mode="map" aria-pressed="false">Map</button>
+            </div>
+          </div>
+          <div class="filters" id="space-filters" role="group" aria-label="Filter by label" hidden></div>
+          <div class="locks" id="locks" hidden></div>
+          <div class="space-split" id="space-split">
+            <div class="space-main">
+              <div class="ice-wrap">
+                <div class="ice" id="ice" role="group" aria-label="Folder sizes"></div>
+                <div class="burst-tip" id="burst-tip" hidden></div>
+              </div>
+              <div class="kids-card">
+                <div class="kids-head"><span class="kids-title" id="kids-title"></span><span class="kids-count" id="kids-count"></span><span class="grow-space"></span><span class="col col-size" id="size-head" title="Each block on disk counted once: a clone's shared data is charged to its original, so sizes add up">Size</span><span class="col col-frees" title="What deleting it frees, shown when it differs from Size">Would free</span><span class="col col-delta" id="delta-head">24h</span><span class="col col-spark"></span><span class="col col-act"></span></div>
+                <div id="kids" class="kids"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="tray" id="tray" hidden>
+          <span id="tray-label"></span>
+          <button class="ghost" id="tray-clear">Cancel</button><button class="danger" id="tray-trash">Move to Trash</button>
+        </div>
+
+        <section id="changes" class="view" hidden>
+          <div class="ch-bar">
+            <div class="seg" id="change-window" role="group" aria-label="Period">
+              <button data-window="1h">1h</button><button data-window="24h" aria-pressed="true">24h</button><button data-window="7d">7d</button><button data-window="30d">30d</button>
+            </div>
+            <span class="grow-space"></span>
+            <span id="change-legend"></span>
+          </div>
+          <div class="br-head" id="change-head"></div>
+          <div id="sources" class="bridge" role="list" aria-label="What changed free space"></div>
+        </section>
+
+        <section id="rules" class="view" hidden>
+          <div class="rules-main">
+          <div class="rules-bar">
+            <div class="rules-hero" id="rules-hero"></div>
+            <span class="grow-space"></span>
+            <button class="primary" id="newrule" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>New rule</button>
+          </div>
+          <div id="rule-list" class="rule-list" role="list" aria-label="Cleanup rules"></div>
+          <div class="rules-more">
+          <section class="panel rules-history">
+            <div class="panel-head"><h2>History</h2><span class="hint">90 days</span></div>
+            <div id="audit"></div>
+          </section>
+          </div>
+          </div>
+          <div class="rule-panel" id="rule-panel" role="complementary" aria-label="Rule" hidden></div>
+        </section>
+
+        <section id="agent" class="view" hidden>
+          <section class="agent-sec">
+            <div class="sec-head"><h2>MCP config</h2><span class="c">stdio</span><span class="sp"></span><button id="copy" class="primary">Copy</button></div>
+            <pre id="config"></pre>
+            <p class="hint" id="config-hint" hidden>The MCP client on your Mac starts Diskline on this host over ssh, so it needs no network port here. Use your ssh alias for the host if you have one.</p>
+          </section>
+          <section class="agent-sec">
+            <div class="sec-head"><h2>Permissions</h2></div>
+            <div class="perm">
+              <label class="toggle"><input type="checkbox" id="agent-removal" /><span>Let agents enable cleanup rules, move items to the Trash, turn alerts off and allow protected folders</span></label>
+              <p class="hint">Off by default. Agents can always read, draft disabled rules and pause rules, and each removal still needs a preview first.</p>
+            </div>
+          </section>
+          <section class="agent-sec">
+            <div class="sec-head"><h2>Labels from agents</h2><span class="c" id="agent-label-count"></span></div>
+            <div id="agent-labels"></div>
+          </section>
+          <details class="agent-sec tools-box" id="tools-box">
+            <summary class="sec-head"><h2 id="tool-count">Tools</h2><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="m8 6 4 4-4 4" /></svg></summary>
+            <div id="tools" class="tools"></div>
+          </details>
+        </section>
+        </div>
+      </main>
+    </div>
+
+    <aside class="drawer" id="drawer" hidden aria-label="Details">
+      <div class="drawer-head">
+        <div class="drawer-title">
+          <div class="kicker" id="d-kind"></div>
+          <h2 id="d-name"></h2>
+          <div class="d-path" id="d-path"></div>
+        </div>
+        <button class="x" id="d-close" aria-label="Close">×</button>
+      </div>
+      <div class="d-size" id="d-size"></div>
+      <div class="d-sizes" id="d-sizes"></div>
+      <div class="d-deltas" id="d-deltas"></div>
+      <div class="d-label" id="d-label"></div>
+      <div class="chart tall" id="d-chart"></div>
+      <div class="d-facts" id="d-facts"></div>
+      <div class="d-actions">
+        <button class="ghost" id="d-copy">Copy path</button><button class="danger" id="d-trash" hidden>Move to Trash</button><button class="primary" id="d-open">Open</button>
+      </div>
+    </aside>
+
+    <dialog id="edit">
+      <form id="edit-form">
+        <div class="panel-head">
+          <h2 id="form-title">New rule</h2>
+          <button type="button" class="x" data-close aria-label="Close">×</button>
+        </div>
+        <label>Name<input name="name" required maxlength="60" /></label>
+        <div class="scope-field">
+          <span class="field-label" id="scope-label">Scope</span>
+          <input type="hidden" name="scope" />
+          <button type="button" class="scope-pick" id="scope-pick" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="scope-label scope-pick"><span id="scope-name"></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" /></svg></button>
+          <div class="scope-menu" id="scope-menu" role="listbox" aria-labelledby="scope-label" tabindex="-1" popover="manual"></div>
+          <small id="scope-note"></small>
+        </div>
+        <div id="custom-fields" class="stack" hidden>
+          <label>Folder<input name="root" maxlength="512" placeholder="~/Library/Caches/AppName" /></label>
+          <label>File names<input name="patterns" maxlength="600" placeholder="*.log, *.tmp" /><small>Comma-separated, up to 8</small></label>
+        </div>
+        <div class="fields">
+          <label id="days-field">Days to keep<input type="number" name="days" required min="1" max="3650" value="30" /></label>
+          <label id="cap-field">Max per run, MiB<input type="number" name="cap_mib" required min="1" max="2048" value="100" /></label>
+        </div>
+        <fieldset class="rsec" id="sched">
+          <legend>Schedule</legend>
+          <div class="seg pill" id="freq" role="group" aria-label="Frequency">
+            <button type="button" data-freq="every" aria-pressed="false">Every</button><button type="button" data-freq="daily" aria-pressed="true">Daily</button><button type="button" data-freq="weekly" aria-pressed="false">Weekly</button><button type="button" data-freq="manual" aria-pressed="false">Manual</button>
+          </div>
+          <div class="sched-row">
+            <label class="inline" id="hours-field"><span>Every</span><input type="number" name="every_hours" min="1" max="168" value="24" required aria-label="Hours" /><span id="hours-unit">hours</span></label>
+            <label class="inline" id="weekday-field" hidden><span>on</span><select name="weekday" aria-label="Weekday"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></label>
+            <label class="inline" id="time-field" hidden><span>at</span><input type="time" name="at_time" value="03:00" required aria-label="Time" /></label>
+            <small id="manual-note" hidden>Only when you run it</small>
+          </div>
+        </fieldset>
+        <fieldset class="rsec" id="conds">
+          <legend>Only when</legend>
+          <div class="cond"><label class="toggle"><input type="checkbox" id="cond-below" /><span>Free space below</span></label><input type="number" name="below_gib" min="1" max="1024" value="20" required aria-label="Free space, GiB" /><span class="unit">GiB</span></div>
+          <div class="cond"><label class="toggle"><input type="checkbox" id="cond-ac" /><span>On AC power</span></label></div>
+          <div class="cond" id="idle-cond"><label class="toggle"><input type="checkbox" id="cond-idle" /><span>Idle for</span></label><input type="number" name="idle_min" min="1" max="1440" value="15" required aria-label="Idle, minutes" /><span class="unit">min</span></div>
+          <div class="cond"><label class="toggle"><input type="checkbox" id="cond-above" /><span>Target larger than</span></label><input type="number" name="above_gib" min="1" max="4096" value="5" required aria-label="Target size, GiB" /><span class="unit">GiB</span></div>
+        </fieldset>
+        <div class="dialog-actions">
+          <button type="button" class="ghost" data-close>Cancel</button><button class="primary">Save as disabled</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="trash">
+      <div class="panel-head">
+        <h2>Move to Trash <span class="chip flat" id="trash-total"></span></h2>
+        <button class="x" data-close aria-label="Close">×</button>
+      </div>
+      <div class="trash-list" id="trash-list"></div>
+      <p class="hint" id="trash-note" hidden></p>
+      <p class="hint">You can restore items from the Trash. Space is freed only when you empty it.</p>
+      <div class="dialog-actions">
+        <button class="ghost" data-close>Cancel</button><button class="danger" id="trash-go">Move to Trash</button>
+      </div>
+    </dialog>
+    <dialog id="fda">
+      <div class="panel-head">
+        <h2>Full Disk Access <span id="fda-state" class="chip flat"></span></h2>
+        <button class="x" data-close aria-label="Close">×</button>
+      </div>
+      <ol class="steps" id="fda-steps">
+        <li>System Settings › Privacy &amp; Security › Full Disk Access</li>
+        <li>Find <b>Diskline</b> in the list and turn it on</li>
+        <li>If it is missing, drag <b>Diskline</b>, selected in Finder, into the list</li>
+      </ol>
+      <p class="hint" id="fda-regrant" hidden>The scanner was signed anew since access was granted, so macOS no longer applies the old permission. Switch <b>Diskline</b> off and on; if it still shows Grant again, remove it with − and drag the scanner in.</p>
+      <div class="path-copy"><code id="fda-path"></code><button class="ghost" id="fda-copy">Copy</button></div>
+      <p class="hint">Access goes to the scanner only. It reads file sizes and folder structure, nothing else.</p>
+      <div class="dialog-actions">
+        <button class="ghost" id="fda-open">Open on Mac</button><button class="primary" id="fda-check">Check again</button>
+      </div>
+    </dialog>
+    <dialog id="preview">
+      <div class="panel-head">
+        <h2>Preview cleanup</h2>
+        <button class="x" data-close aria-label="Close">×</button>
+      </div>
+      <div id="preview-body"></div>
+      <div class="dialog-actions">
+        <button class="ghost" data-close>Close</button><button class="primary" id="enable">Enable auto cleanup</button>
+      </div>
+    </dialog>
+    <dialog id="settings" class="settings" aria-labelledby="settings-title">
+      <div class="panel-head">
+        <h2 id="settings-title">Settings</h2>
+        <button type="button" class="x" data-close aria-label="Close">×</button>
+      </div>
+      <div class="settings-body" id="settings-body" tabindex="-1" autofocus>
+        <section class="set-sec" id="alert-panel" data-anchor="alerts">
+          <div class="set-head"><h3>Alerts</h3><span class="hint" id="alert-hint">macOS notifications · 0 turns a check off</span></div>
+          <form id="alert-form" class="alert-form"></form>
+        </section>
+        <section class="set-sec" id="menubar-panel" data-anchor="menubar">
+          <div class="set-head"><h3>Menu bar</h3><span class="chip flat" id="menubar-state"></span></div>
+          <div class="menubar-row">
+            <label class="toggle"><input type="checkbox" id="menubar-shown" /><span>Show in menu bar</span></label>
+            <button class="ghost" id="menubar-start" type="button" hidden>Start</button>
+          </div>
+          <p class="hint" id="menubar-note">Free space and alerts at a glance. Starts when you log in.</p>
+        </section>
+        <section class="set-sec" id="theme-panel" data-anchor="theme">
+          <div class="set-head"><h3>Theme</h3></div>
+          <div class="seg" id="theme" role="group" aria-label="Theme">
+            <button type="button" data-theme-choice="system">System</button><button type="button" data-theme-choice="light">Light</button><button type="button" data-theme-choice="dark">Dark</button>
+          </div>
+        </section>
+      </div>
+    </dialog>
+    <dialog id="palette" class="palette" aria-label="Command menu">
+      <input id="palette-q" type="text" placeholder="Go to a view or folder…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-items" />
+      <div id="palette-items" class="palette-items" role="listbox" aria-label="Commands"></div>
+      <div class="palette-foot"><span>↑↓ move</span><span>↵ open</span><span>esc close</span></div>
+    </dialog>
+  </body>
+</html>

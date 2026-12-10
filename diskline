@@ -1,0 +1,46 @@
+#!/bin/sh
+set -eu
+project=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ ! -x "$project/.venv/bin/python" ]; then
+    # uv's installer and Homebrew put uv here; a new install may not be on
+    # this shell's PATH yet.
+    uv=$(command -v uv 2>/dev/null || true)
+    for candidate in "${HOME:-}/.local/bin/uv" "${HOME:-}/.cargo/bin/uv" \
+        /opt/homebrew/bin/uv /usr/local/bin/uv; do
+        if [ -z "$uv" ] && [ -x "$candidate" ]; then
+            uv=$candidate
+        fi
+    done
+    if [ -z "$uv" ] && [ "$(uname -s)" = Linux ]; then
+        cat >&2 <<'EOF'
+Diskline needs uv to set up its Python environment, and uv is not installed.
+Install it with uv's official installer, https://docs.astral.sh/uv/getting-started/installation/:
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+Then run ./diskline install again.
+EOF
+        exit 1
+    fi
+    if [ -z "$uv" ]; then
+        cat >&2 <<'EOF'
+Diskline needs uv to set up its Python environment, and uv is not installed.
+Install it with Homebrew:
+    brew install uv
+or with uv's official installer, https://docs.astral.sh/uv/getting-started/installation/:
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+Then run ./diskline install again.
+EOF
+        exit 1
+    fi
+    if [ "${1:-}" != install ]; then
+        echo "Diskline is not set up yet: run $0 install first." >&2
+        exit 1
+    fi
+    if [ "$(uname -s)" = Linux ]; then
+        # The system Python can be too old (e.g. Python 3.7 on older distros), so use
+        # a Python 3.11+ that uv manages.
+        "$uv" sync --project "$project" --locked --managed-python
+    else
+        "$uv" sync --project "$project" --locked
+    fi
+fi
+exec "$project/.venv/bin/python" "$project/main.py" "$@"

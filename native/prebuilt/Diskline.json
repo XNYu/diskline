@@ -1,0 +1,24 @@
+{
+  "archs": [
+    "arm64",
+    "x86_64"
+  ],
+  "binary_sha256": "ed7a6d2cb5d44e61519652ffd9430df101aebf97a9448971d56229dde3a565da",
+  "flags": [
+    "-Wall",
+    "-Wextra",
+    "-O2",
+    "-arch",
+    "arm64",
+    "-arch",
+    "x86_64",
+    "-mmacosx-version-min=11.0",
+    "-framework",
+    "CoreServices"
+  ],
+  "source_sha256": "0c4c1c68cf35f2e82b26357ee839cfb517a7e80b16a9f33f1d0c86fed350f8f4",
+  "toolchain": {
+    "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+    "sdk": "27.2"
+  }
+}

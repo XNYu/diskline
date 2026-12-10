@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Diskline</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/tokens.css" />
+    <link rel="stylesheet" href="/menubar.css" />
+    <script src="/menubar.js" defer></script>
+  </head>
+  <body class="mb">
+    <div class="mb-head">
+      <i class="mb-sw" aria-hidden="true"></i><span>Free</span>
+      <span class="mb-live"><i class="mb-dot" id="dot"></i><span id="age">Connecting</span></span>
+    </div>
+
+    <div class="mb-hero">
+      <span class="mb-big" id="free">—</span><span class="mb-unit" id="unit">GiB</span><span class="mb-of" id="total"></span>
+    </div>
+    <div class="mb-bar" id="bar" role="img" aria-label="Capacity"></div>
+    <div class="mb-sub">
+      <span class="mb-day" id="day"></span>
+    </div>
+
+    <div class="mb-scan" id="scan" hidden>
+      <div class="mb-ct"><span id="scan-kind">Full scan</span><span id="scan-pct"></span></div>
+      <div class="mb-prog"><i id="scan-meter"></i></div>
+    </div>
+
+    <div class="mb-sec" id="alerts">
+      <div class="mb-line mb-alert" id="alert" hidden>
+        <svg class="mb-st" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1.6 13 12.2H1z" class="st-warn" /><path d="M7 5.6v3" class="st-mark" /><circle cx="7" cy="10.3" r=".75" class="st-dot" /></svg>
+        <span class="mb-n" id="alert-text"></span>
+      </div>
+      <button class="mb-line mb-fail" id="fail" type="button" hidden>
+        <svg class="mb-st" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" class="st-fill" /><path d="M7 3.8v3.8" class="st-mark" /><circle cx="7" cy="10" r=".9" class="st-dot" /></svg>
+        <span class="mb-n" id="fail-text"></span><span class="mb-err" id="fail-runs"></span>
+      </button>
+      <div class="mb-line mb-target" id="target" hidden>
+        <span class="mb-target-text"><span class="mb-n" id="target-name"></span><small id="target-sub"></small></span>
+        <button class="mb-btn" id="target-go" type="button">Clean up</button>
+      </div>
+    </div>
+
+    <div class="mb-sec mb-rows" id="grew"></div>
+
+    <div class="mb-foot">
+      <button class="mb-btn ink" id="open" type="button">Open Diskline</button>
+      <button class="mb-btn mb-icon" id="rescan" type="button" title="Run a full scan" aria-label="Run a full scan">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.5h-2.5" /></svg>
+      </button>
+      <button class="mb-btn mb-icon" id="settings" type="button" title="Menu bar and alert settings" aria-label="Menu bar and alert settings">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" /><path d="M8 1.8v1.8M8 12.4v1.8M1.8 8h1.8M12.4 8h1.8M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M12.4 3.6l-1.3 1.3M4.9 11.1l-1.3 1.3" /></svg>
+      </button>
+      <button class="mb-btn mb-icon" id="quit" type="button" title="Quit until next login" aria-label="Quit" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v5.5" /><path d="M4.6 4.4a5 5 0 1 0 6.8 0" /></svg>
+      </button>
+    </div>
+    <div class="mb-msg" id="msg" role="status" hidden></div>
+  </body>
+</html>

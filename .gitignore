@@ -1,0 +1,13 @@
+.venv
+__pycache__/
+.ruff_cache/
+native/Diskline
+native/.scanner.sha256
+native/.build/
+native/probe
+native/.probe.sha256
+native/probe.new
+.DS_Store
+.impeccable/
+native/.menubar.sha256
+.scratch/

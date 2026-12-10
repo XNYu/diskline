@@ -1,0 +1,391 @@
+/* The menu bar popover (/menubar), v8 look. Self-contained on top of tokens.css (light and
+   dark follow the system); classes start with mb- so dashboard rules never reach it. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body.mb {
+  margin: 0;
+  background: var(--panel);
+}
+body.mb {
+  width: 100%;
+  min-width: 280px;
+  padding: 16px 16px 14px;
+  color: var(--t1);
+  font: var(--fs)/1.45 var(--f);
+  font-feature-settings: "cv11", "ss01", "tnum";
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+.mb button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+.mb button:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+.mb button:disabled {
+  opacity: 0.45;
+}
+.mb svg {
+  display: block;
+}
+
+/* "Free" and how fresh the sample is */
+.mb-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 18px;
+  color: var(--t3);
+  font-size: var(--fs-s);
+}
+.mb-sw {
+  width: 9px;
+  height: 9px;
+  border-radius: var(--r-s);
+  background: var(--free);
+}
+.mb-live {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-s);
+  white-space: nowrap;
+}
+.mb-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--t3);
+}
+.mb-dot.on {
+  background: var(--acc);
+}
+.mb-dot.busy,
+.mb-dot.stale {
+  background: var(--warn);
+}
+
+/* the big free number */
+.mb-hero {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.mb-big {
+  font: 600 var(--fs-hero)/0.95 var(--fd);
+  letter-spacing: -0.035em;
+}
+.mb-big.low {
+  color: var(--bad);
+}
+.mb-unit {
+  color: var(--t3);
+  font: 500 var(--fs-l) var(--fd);
+}
+.mb-of {
+  margin-left: auto;
+  color: var(--t3);
+  font-size: var(--fs-s);
+}
+
+/* capacity bar */
+.mb-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin: 14px 0 6px;
+  border-radius: var(--r-s);
+  overflow: hidden;
+}
+.mb-bar i {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+}
+.mb-bar i[data-open]:hover {
+  filter: brightness(1.1);
+}
+.mb-bar i.free {
+  background: var(--free);
+}
+.mb .hatch {
+  background: repeating-linear-gradient(135deg, var(--line2) 0 3px, transparent 3px 6px);
+}
+.mb .hatch.vols {
+  background: repeating-linear-gradient(45deg, var(--line2) 0 3px, transparent 3px 6px);
+}
+.mb-sub {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--t3);
+  font-size: var(--fs-s);
+  font-variant-numeric: tabular-nums;
+}
+.mb-day {
+  flex: none;
+  white-space: nowrap;
+}
+.mb-day.less {
+  color: var(--grow);
+}
+.mb-day.more {
+  color: var(--shrink);
+}
+
+/* scan progress */
+.mb-scan {
+  margin-top: 12px;
+  font-size: var(--fs-s);
+  color: var(--t2);
+}
+.mb-ct {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+.mb-prog {
+  height: 4px;
+  border-radius: var(--r-s);
+  background: var(--hover);
+  overflow: hidden;
+}
+.mb-prog i {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-s);
+  background: var(--acc);
+  transition: width 0.6s;
+}
+
+/* sections, split by hairlines */
+.mb-sec {
+  display: grid;
+  gap: 2px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.mb-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  text-align: left;
+}
+.mb-n {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.mb-st {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.mb-st .st-fill {
+  fill: var(--bad);
+}
+.mb-st .st-warn {
+  fill: var(--warn);
+}
+.mb-st .st-mark {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.mb-st .st-dot {
+  fill: #fff;
+}
+.mb-err {
+  flex: none;
+  color: var(--bad);
+  font-size: var(--fs-s);
+}
+.mb-fail:hover .mb-n {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.mb-alert .mb-n {
+  white-space: normal;
+  font-size: var(--fs);
+}
+.mb-target-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.mb-target-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--t3);
+  font-size: var(--fs-s);
+}
+
+/* top changes */
+.mb-h {
+  padding: 2px 0 4px;
+  color: var(--t3);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.mb .mb-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  width: calc(100% + 12px);
+  border-radius: var(--r-s);
+  text-align: left;
+}
+.mb .mb-row:hover {
+  background: var(--hover);
+}
+.mb-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mb-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mb-val.up {
+  color: var(--grow);
+}
+.mb-val.down {
+  color: var(--shrink);
+}
+.mb-empty {
+  padding: 4px 0;
+  color: var(--t3);
+  font-size: var(--fs-s);
+}
+/* certainty glyphs, as on the dashboard */
+.sure {
+  display: inline-flex;
+  width: 11px;
+  height: 11px;
+  color: var(--t3);
+}
+.sure svg {
+  width: 11px;
+  height: 11px;
+  overflow: visible;
+}
+.sure .solid {
+  fill: currentColor;
+}
+.sure .ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.sure .dashed {
+  stroke-dasharray: 2.1 1.6;
+}
+
+/* buttons */
+.mb-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.mb .mb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-pill);
+  background: var(--panel);
+  font-size: var(--fs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.mb .mb-btn:hover {
+  background: var(--hover);
+}
+.mb .mb-btn.ink {
+  flex: 1;
+  border-color: transparent;
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.mb .mb-btn.ink:hover {
+  opacity: 0.88;
+}
+.mb .mb-icon {
+  width: 30px;
+  padding: 0;
+  color: var(--t2);
+}
+.mb .mb-icon:hover {
+  color: var(--t1);
+}
+.mb-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mb-target .mb-btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: var(--fs-s);
+}
+.mb-msg {
+  margin-top: 8px;
+  color: var(--t3);
+  font-size: var(--fs-s);
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mb-prog i {
+    transition: none;
+  }
+}

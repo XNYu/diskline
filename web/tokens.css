@@ -1,0 +1,41 @@
+/* Design tokens for the v8 look (Linear-style LCH theme: base hue/chroma, accent, contrast). Shared by every page.
+   Dark follows the system unless the page sets data-theme="light"; data-theme="dark" forces it. */
+:root{
+  --h:85; --c:.006; --k:1;               /* warm gray base, contrast multiplier */
+  --acc:oklch(47% .085 152);             /* Diskline forest green */
+  --free:oklch(88% .16 122);             /* lime: only ever means free space */
+  --grow:oklch(62% .16 35); --shrink:oklch(60% .1 152); --warn:oklch(70% .14 70); --bad:oklch(58% .19 27);
+  --bg:oklch(99% var(--c) var(--h)); --side:oklch(96.6% var(--c) var(--h)); --panel:oklch(100% 0 0);
+  --hover:oklch(95.5% var(--c) var(--h)); --sel:oklch(93.5% calc(var(--c)*2) var(--h));
+  --line:oklch(92.5% var(--c) var(--h)); --line2:oklch(89% var(--c) var(--h));
+  --t1:oklch(21% .01 var(--h)); --t2:oklch(47% .01 var(--h)); --t3:oklch(54% .008 var(--h));
+  --ink:oklch(18% .01 var(--h)); --on-ink:oklch(98% .005 var(--h));
+  --shadow:0 1px 2px oklch(0% 0 0/.05),0 8px 24px oklch(0% 0 0/.06);
+  /* One scale for every page: type 11/12/13/16/22/64 px, radii 6/8/12/pill. */
+  --fs-xs:11px; --fs-s:12px; --fs:13px; --fs-l:16px; --fs-xl:22px; --fs-hero:64px;
+  --r-s:6px; --r:8px; --r2:12px; --r-pill:999px;
+  --f:Inter,"Inter Variable",-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;
+  --fd:"Inter Display",Inter,-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif;
+  --mono:"SF Mono",ui-monospace,Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:oklch(18.5% var(--c) var(--h)); --side:oklch(16% var(--c) var(--h)); --panel:oklch(21% var(--c) var(--h));
+  --hover:oklch(23% var(--c) var(--h)); --sel:oklch(26% calc(var(--c)*2) var(--h));
+  --line:oklch(25.5% var(--c) var(--h)); --line2:oklch(30% var(--c) var(--h));
+  --t1:oklch(94% .006 var(--h)); --t2:oklch(70% .008 var(--h)); --t3:oklch(64% .008 var(--h));
+  --ink:oklch(94% .006 var(--h)); --on-ink:oklch(18% .01 var(--h));
+  --acc:oklch(72% .11 150); --free:oklch(86% .17 122); --shrink:oklch(72% .11 152);
+  --shadow:0 1px 2px oklch(0% 0 0/.4),0 12px 32px oklch(0% 0 0/.45);
+  color-scheme:dark;
+}}
+:root[data-theme=dark]{
+  --bg:oklch(18.5% var(--c) var(--h)); --side:oklch(16% var(--c) var(--h)); --panel:oklch(21% var(--c) var(--h));
+  --hover:oklch(23% var(--c) var(--h)); --sel:oklch(26% calc(var(--c)*2) var(--h));
+  --line:oklch(25.5% var(--c) var(--h)); --line2:oklch(30% var(--c) var(--h));
+  --t1:oklch(94% .006 var(--h)); --t2:oklch(70% .008 var(--h)); --t3:oklch(64% .008 var(--h));
+  --ink:oklch(94% .006 var(--h)); --on-ink:oklch(18% .01 var(--h));
+  --acc:oklch(72% .11 150); --free:oklch(86% .17 122); --shrink:oklch(72% .11 152);
+  --shadow:0 1px 2px oklch(0% 0 0/.4),0 12px 32px oklch(0% 0 0/.45);
+  color-scheme:dark;
+}

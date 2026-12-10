@@ -1,0 +1,1081 @@
+/* Cleanup view (grouped rule list, rule panel). Loaded after app.css; everything here is
+   scoped to #rules, the ⋯ menu (.rmenu) and the Cleanup dialogs (#edit, #preview). */
+
+/* ---------- layout: list on the left, the chosen rule on the right ---------- */
+#rules.view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 0;
+  padding: 0;
+  color: var(--t1);
+  font-family: var(--f);
+  font-size: var(--fs);
+}
+#rules.view.has-panel {
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+.rules-main {
+  min-width: 0;
+}
+#rules .grow-space {
+  flex: 1;
+}
+#rules .num,
+#rules .rrow-size,
+#rules .rrow-when,
+#rules .rgroup-sum,
+#rules .rules-could {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- filter bar ---------- */
+.rules-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 62px;
+  padding: 20px 28px 10px;
+  border-bottom: 1px solid var(--line);
+}
+/* Could free: the known estimates of the rules that are on. */
+.rules-could {
+  margin-right: 8px;
+  color: var(--t3);
+  font-size: var(--fs);
+  white-space: nowrap;
+}
+.rules-could b {
+  color: var(--t1);
+  font-weight: 600;
+}
+.rules-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#rules .rchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-pill);
+  background: var(--panel);
+  color: var(--t2);
+  font: 500 var(--fs) var(--f);
+  white-space: nowrap;
+}
+#rules .rchip:hover {
+  background: var(--hover);
+  color: var(--t1);
+}
+#rules .rchip .n {
+  color: inherit;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+#rules .rchip[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--ink);
+  color: var(--on-ink);
+}
+#rules .rchip[aria-pressed="true"] .n {
+  color: inherit;
+}
+/* The view's one filled button. */
+#rules #newrule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 13px 0 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: var(--on-ink);
+  font: 500 var(--fs) var(--f);
+}
+#rules #newrule:hover {
+  opacity: 0.88;
+}
+#rules #newrule svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+/* ---------- status circles (Linear) ---------- */
+#rules .st,
+.rmenu .st {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  overflow: visible;
+}
+.st.fail .st-fill {
+  fill: var(--bad);
+}
+.st.fail .st-mark {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.st.fail .st-dot {
+  fill: #fff;
+}
+.st.on .st-ring,
+.st.run .st-ring {
+  fill: none;
+  stroke: var(--acc);
+  stroke-width: 1.6;
+}
+.st.on .st-core,
+.st.run .st-core {
+  fill: var(--acc);
+}
+.st.run .st-ring {
+  stroke-dasharray: 4 2.2;
+  transform-origin: 7px 7px;
+  animation: rule-spin 1.6s linear infinite;
+}
+.st.off .st-ring {
+  fill: none;
+  stroke: var(--t3);
+  stroke-width: 1.5;
+  stroke-dasharray: 2.2 2;
+}
+@keyframes rule-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- grouped list ---------- */
+.rule-list {
+  min-width: 0;
+}
+.rgroup {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 28px;
+  background: var(--bg);
+  font-weight: 600;
+  font-size: var(--fs);
+  margin-top: 10px;
+}
+.rgroup-n,
+.rgroup-sum {
+  color: var(--t3);
+  font-weight: 500;
+}
+/* Right-aligned with the size column: past it are the gap and the Next column. */
+.rgroup-sum {
+  margin-right: 124px;
+  color: var(--t2);
+}
+.rgroup-sum-label {
+  color: var(--t3);
+  font-weight: 400;
+}
+.rrow {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto 220px 120px 110px;
+  align-items: center;
+  gap: 14px;
+  min-height: 34px;
+  padding: 0 28px;
+  background: var(--bg);
+  cursor: default;
+  outline: none;
+}
+.rrow:hover {
+  background: var(--hover);
+}
+.rrow[aria-current="true"] {
+  background: var(--sel);
+}
+.rrow:focus-visible {
+  box-shadow: inset 2px 0 0 var(--acc);
+  background: var(--hover);
+}
+.rrow.flash {
+  box-shadow: inset 3px 0 0 var(--acc);
+  background: color-mix(in oklch, var(--acc) 10%, var(--bg));
+}
+.rrow-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.rrow-name b {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.rrow-keep {
+  flex: none;
+  color: var(--t3);
+  font-size: var(--fs-s);
+}
+.rrow-where + .rrow-keep::before {
+  content: "· ";
+}
+.rrow-where {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--t3);
+  font: var(--fs-s) var(--mono);
+}
+.rrow-why,
+.rrow-note {
+  flex: 0 10 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-s);
+}
+.rrow-why {
+  color: var(--bad);
+  font-weight: 500;
+}
+.rrow-note {
+  color: var(--acc);
+}
+.rrow-note.failed,
+.rrow-note.held {
+  color: var(--bad);
+}
+.rrow-note.skipped,
+.rrow-note.checked {
+  color: var(--t3);
+}
+/* A due rule held by one of its conditions. */
+#rules,
+#edit,
+#preview {
+  --wait: color-mix(in oklch, var(--warn) 72%, var(--t1));
+}
+.rrow-note.wait,
+.rrow-when.wait,
+.rp-props dd.wait {
+  color: var(--wait);
+  font-weight: 500;
+}
+/* Actions show on hover, on the chosen row and while the keyboard is in the row. */
+.rrow-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  opacity: 0;
+}
+.rrow:hover .rrow-acts,
+.rrow[aria-current="true"] .rrow-acts,
+.rrow:focus-within .rrow-acts,
+.rrow-acts:has([aria-expanded="true"]) {
+  opacity: 1;
+}
+@media (hover: none) {
+  .rrow-acts {
+    opacity: 1;
+  }
+}
+.rib {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-s);
+  background: none;
+  color: var(--t2);
+}
+.rib:hover {
+  background: var(--line);
+  color: var(--t1);
+}
+.rib:disabled {
+  opacity: 0.4;
+}
+.ri {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.ri-play path,
+.ri-more circle {
+  fill: currentColor;
+  stroke: none;
+}
+.rrow-bars,
+.rp-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.rrow-bars {
+  justify-content: flex-end;
+  height: 16px;
+}
+.rrow-bars i,
+.rp-bars i {
+  display: block;
+  border-radius: 0;
+  background: var(--acc);
+  opacity: 0.75;
+}
+.rrow-bars i {
+  width: 4px;
+}
+.rrow-bars i.f,
+.rp-bars i.f {
+  background: var(--bad);
+  opacity: 0.85;
+}
+.rrow-bars i.z,
+.rp-bars i.z {
+  background: var(--t3);
+  opacity: 0.4;
+}
+.rrow-size {
+  text-align: right;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.rrow-size.none {
+  color: var(--t3);
+  font-weight: 400;
+}
+.rrow-when {
+  text-align: right;
+  color: var(--t3);
+  font-size: var(--fs-s);
+  white-space: nowrap;
+}
+.rrow-when.off {
+  color: var(--t3);
+}
+.rrow-when.busy {
+  color: var(--acc);
+}
+#rules .rule-list > .empty {
+  padding: 40px 28px;
+}
+
+/* ---------- the rule panel ---------- */
+.rule-panel {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  min-width: 0;
+  height: calc(100vh - 64px);
+  overflow: auto;
+  padding: 18px 20px 24px;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+.rp-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--t3);
+  font-size: var(--fs);
+  font-weight: 500;
+}
+.rp-state .x {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-s);
+  color: var(--t3);
+  font-size: var(--fs-l);
+}
+.rp-state .x:hover {
+  background: var(--hover);
+  color: var(--t1);
+}
+.rp-kind.fail {
+  color: var(--bad);
+}
+.rp-kind.on,
+.rp-kind.run {
+  color: var(--acc);
+}
+.rule-panel h2 {
+  margin: 4px 0 2px;
+  font: 600 var(--fs-xl)/1.2 var(--fd);
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.rp-where {
+  color: var(--t3);
+  font: var(--fs-s)/1.45 var(--mono);
+  overflow-wrap: anywhere;
+}
+.rp-error {
+  display: grid;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: color-mix(in oklch, var(--bad) 9%, transparent);
+  color: var(--bad);
+  font-size: var(--fs);
+}
+.rp-error b {
+  font-weight: 600;
+}
+.rp-error small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  font: var(--fs-xs)/1.45 var(--mono);
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+}
+.rp-big {
+  margin: 18px 0 6px;
+  font: 600 var(--fs-hero)/0.95 var(--fd);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.rp-big small {
+  margin-left: 4px;
+  color: var(--t3);
+  font-size: var(--fs-l);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.rp-sub {
+  color: var(--t3);
+  font-size: var(--fs-s);
+}
+.rp-note {
+  margin-top: 12px;
+  color: var(--acc);
+  font-size: var(--fs);
+}
+.rp-note.failed,
+.rp-note.held {
+  color: var(--bad);
+}
+.rp-note.skipped,
+.rp-note.checked {
+  color: var(--t3);
+}
+.rp-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+}
+#rules .rp-acts .ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-pill);
+  background: var(--panel);
+  color: var(--t1);
+  font: 500 var(--fs) var(--f);
+}
+#rules .rp-acts .ghost:hover {
+  background: var(--hover);
+}
+#rules .rp-acts .ghost .ri {
+  width: 13px;
+  height: 13px;
+}
+.rp-quiet {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  color: var(--t2);
+  font: 500 var(--fs) var(--f);
+}
+.rp-quiet:hover {
+  background: var(--hover);
+  color: var(--t1);
+}
+.rule-panel h4 {
+  margin: 22px 0 8px;
+  color: var(--t3);
+  font-size: var(--fs-s);
+  font-weight: 500;
+}
+.rp-bars {
+  height: 56px;
+}
+.rp-bars.flat {
+  height: 6px;
+}
+.rp-bars i {
+  flex: 1;
+  max-width: 26px;
+}
+.rp-props {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 9px 10px;
+  margin: 20px 0 0;
+  font-size: var(--fs);
+}
+.rp-props dt {
+  color: var(--t3);
+}
+.rp-props dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rp-props dd.none {
+  color: var(--t3);
+}
+.rp-props dd.bad {
+  color: var(--bad);
+}
+.rp-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rp-props dd.grow {
+  color: var(--grow);
+  font-weight: 500;
+}
+#rules .rp-props .tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: var(--hover);
+  color: var(--t2);
+  font-size: var(--fs-s);
+  font-weight: 500;
+}
+
+/* ---------- ⋯ menu ---------- */
+.rmenu {
+  position: fixed;
+  z-index: 30;
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r2);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  font: var(--fs) var(--f);
+}
+.rmenu hr {
+  margin: 4px 2px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.rmenu-item {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: var(--r-s);
+  color: var(--t1);
+  text-align: left;
+}
+.rmenu-item:hover,
+.rmenu-item:focus-visible {
+  background: var(--hover);
+  outline: none;
+}
+.rmenu-item.del {
+  color: var(--bad);
+}
+
+/* ---------- alerts, menu bar, history: below the list ---------- */
+.rules-more {
+  display: grid;
+  gap: 14px;
+  padding: 24px 28px 32px;
+}
+#rules .rules-more > .panel {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--panel);
+}
+#rules .rules-more .panel-head {
+  margin-bottom: 10px;
+}
+#rules .rules-more h2 {
+  font: 600 var(--fs) var(--f);
+  letter-spacing: 0;
+}
+#rules .rules-more .panel.flash {
+  box-shadow: 0 0 0 2px var(--acc);
+}
+#rules .audit-day {
+  margin: 14px 0 2px;
+  color: var(--t3);
+  font-size: var(--fs-s);
+  font-weight: 500;
+}
+#rules .audit-day:first-child,
+#rules #audit > .audit-line.back + .audit-day {
+  margin-top: 4px;
+}
+#rules .audit-line {
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 7px 2px;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs);
+  color: var(--t2);
+}
+#rules .audit-line.back {
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+}
+#rules .audit-line time {
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+#rules .audit-line .result {
+  color: var(--t1);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+#rules .audit-line.failed,
+#rules .audit-line.failed .result {
+  color: var(--bad);
+}
+#rules .audit-line.back > span:last-child {
+  color: var(--grow);
+}
+#rules .audit-run > summary:hover {
+  background: var(--hover);
+}
+
+/* ---------- narrow: the panel slides over the list ---------- */
+@media (max-width: 1279px) {
+  #rules.view.has-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rule-panel {
+    position: fixed;
+    top: 116px;
+    right: 16px;
+    z-index: 20;
+    width: min(340px, calc(100vw - 32px));
+    height: auto;
+    max-height: calc(100vh - 132px);
+    border: 1px solid var(--line2);
+    border-radius: var(--r2);
+    box-shadow: var(--shadow);
+  }
+}
+@media (max-width: 860px) {
+  .rules-bar,
+  .rgroup,
+  .rrow {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .rrow {
+    grid-template-columns: 14px minmax(0, 1fr) auto 68px 96px;
+  }
+  .rgroup-sum {
+    margin-right: 108px;
+  }
+  .rrow-bars,
+  .rrow-keep {
+    display: none;
+  }
+  .rules-more {
+    padding: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st.run .st-ring {
+    animation: none;
+  }
+}
+
+/* ---------- Cleanup dialogs: rule editor and preview ---------- */
+#edit,
+#preview {
+  width: min(520px, calc(100vw - 24px));
+  padding: 18px 20px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r2);
+  background: var(--panel);
+  color: var(--t1);
+  box-shadow: var(--shadow);
+  font: var(--fs)/1.45 var(--f);
+}
+#edit::backdrop,
+#preview::backdrop {
+  background: oklch(0% 0 0 / 0.22);
+}
+/* Title and fields share the dialog's one 20px inset. */
+#edit .panel-head,
+#preview .panel-head {
+  padding: 0;
+  margin: 0 -6px 4px 0;
+}
+#edit h2,
+#preview h2 {
+  font: 600 var(--fs-l) var(--fd);
+  letter-spacing: -0.01em;
+}
+#edit label {
+  color: var(--t1);
+  font-size: var(--fs);
+  font-weight: 500;
+}
+#edit label small,
+#preview .hint {
+  color: var(--t3);
+  font-size: var(--fs-s);
+}
+#edit input,
+#edit select,
+#edit .scope-pick {
+  height: 34px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--t1);
+  font: var(--fs) var(--f);
+}
+#edit input:focus,
+#edit select:focus,
+#edit .scope-pick:focus-visible,
+#edit .scope-pick[aria-expanded="true"] {
+  border-color: var(--acc);
+  outline: 2px solid color-mix(in oklch, var(--acc) 25%, transparent);
+  outline-offset: 0;
+}
+#edit .x,
+#preview .x {
+  border-radius: var(--r-s);
+  color: var(--t3);
+}
+#edit .x:hover,
+#preview .x:hover {
+  background: var(--hover);
+  color: var(--t1);
+}
+#edit .dialog-actions .ghost,
+#preview .dialog-actions .ghost,
+#edit .dialog-actions .primary,
+#preview .dialog-actions .primary {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  font: 500 var(--fs) var(--f);
+}
+#edit .dialog-actions .ghost,
+#preview .dialog-actions .ghost {
+  border: 1px solid var(--line2);
+  background: var(--panel);
+  color: var(--t1);
+}
+#edit .dialog-actions .ghost:hover,
+#preview .dialog-actions .ghost:hover {
+  background: var(--hover);
+}
+#edit .dialog-actions .primary,
+#preview .dialog-actions .primary {
+  border: 0;
+  background: var(--ink);
+  color: var(--on-ink);
+}
+#preview h3 {
+  margin: 2px 0 2px;
+  font: 600 var(--fs-l) var(--f);
+}
+#preview #preview-body > div.hint {
+  font: var(--fs-s) var(--mono);
+  overflow-wrap: anywhere;
+}
+#preview .preview-number {
+  margin: 14px 0 8px;
+  font: 600 var(--fs-xl)/1.1 var(--fd);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+#preview .rule-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#preview .rule-meta .tag {
+  height: 20px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: var(--hover);
+  color: var(--t2);
+  font-size: var(--fs-s);
+  font-weight: 500;
+}
+#preview .preview-files {
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-s);
+}
+#preview .preview-files div {
+  border-bottom: 1px solid var(--line);
+  color: var(--t2);
+}
+#preview .preview-files span:first-child {
+  color: var(--t1);
+  font: var(--fs-s) var(--mono);
+}
+#preview .danger-note {
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: color-mix(in oklch, var(--bad) 9%, transparent);
+  color: var(--bad);
+  font-size: var(--fs);
+}
+
+/* rule editor: Schedule and Only when */
+#edit .rsec {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+#edit .rsec legend {
+  float: left;
+  width: 100%;
+  margin: 0 0 2px;
+  padding: 0;
+  color: var(--t1);
+  font: 500 var(--fs) var(--f);
+}
+#edit .rsec legend + * {
+  clear: both;
+}
+#edit #freq {
+  justify-self: start;
+}
+#edit #freq button {
+  font: 500 var(--fs) var(--f);
+}
+.sched-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 34px;
+}
+#edit label.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--t2);
+  font-weight: 400;
+}
+#edit .sched-row small {
+  color: var(--t3);
+  font-size: var(--fs);
+}
+#edit input[name="every_hours"] {
+  width: 72px;
+}
+#edit input[type="time"] {
+  width: 132px;
+}
+#edit select[name="weekday"] {
+  width: 128px;
+}
+#edit .cond {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+#edit .cond label.toggle {
+  display: inline-flex;
+  flex: 0 0 168px;
+  gap: 8px;
+  color: var(--t2);
+  font-weight: 400;
+}
+#edit .cond.on label.toggle {
+  color: var(--t1);
+}
+#edit .toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  accent-color: var(--acc);
+}
+#edit .cond input[type="number"] {
+  width: 84px;
+  height: 30px;
+}
+#edit .cond input[type="number"]:disabled {
+  opacity: 0.45;
+}
+#edit .cond .unit {
+  color: var(--t3);
+  font-size: var(--fs-s);
+}
+#edit .cond:not(.on) .unit {
+  opacity: 0.6;
+}
+
+/* rule editor: Scope, a pill that opens a list (#scope-menu, a popover above the dialog) */
+#edit .scope-field {
+  display: grid;
+  gap: 6px;
+}
+#edit .field-label {
+  color: var(--t1);
+  font-size: var(--fs-s);
+  font-weight: 500;
+}
+#edit .scope-field small {
+  color: var(--t3);
+  font-size: var(--fs-s);
+}
+#edit .scope-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0 10px 0 12px;
+  border-radius: var(--r-pill);
+  color: var(--t1);
+  font: 500 var(--fs) var(--f);
+  text-align: left;
+}
+#edit .scope-pick:hover {
+  background: var(--hover);
+}
+#edit .scope-pick svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--t3);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.scope-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r2);
+  background: var(--panel);
+  color: var(--t1);
+  box-shadow: var(--shadow);
+  font: var(--fs) / 1.35 var(--f);
+}
+.scope-group + .scope-group,
+.scope-group + .scope-opt {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.scope-group-head {
+  padding: 6px 10px 2px;
+  color: var(--t3);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.scope-opt {
+  display: grid;
+  gap: 1px;
+  padding: 6px 10px;
+  border-radius: var(--r-s);
+  outline: none;
+}
+.scope-opt small {
+  overflow: hidden;
+  color: var(--t3);
+  font: var(--fs-xs) var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scope-opt:hover,
+.scope-opt:focus-visible,
+.scope-opt:focus {
+  background: var(--hover);
+}
+.scope-opt[aria-selected="true"] .scope-opt-name {
+  color: var(--acc);
+  font-weight: 600;
+}
+
+/* ---------- summary, columns and folded rows ---------- */
+.rules-bar { border-bottom: 0; align-items: flex-end; padding-bottom: 8px; }
+.rh-week { display: flex; align-items: flex-end; gap: 8px; height: 62px; }
+.rh-day { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 30px; }
+.rh-day small { color: var(--t3); font-size: var(--fs-xs); }
+.rh-day.today small { color: var(--t1); font-weight: 600; }
+.rh-stack { width: 18px; display: flex; flex-direction: column-reverse; border-radius: 3px; overflow: hidden; }
+.rh-stack.none { background: var(--line); }
+.rh-stack i { display: block; }
+.rrow-what { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--t3); font-size: var(--fs-s); }
+.rcols { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto 220px 120px 110px; gap: 14px; padding: 0 28px; color: var(--t3); font-size: var(--fs-xs); height: 20px; align-items: end; }
+.ramount { display: grid; grid-template-columns: minmax(0, 1fr) 76px; gap: 10px; align-items: center; }
+.ramount b { text-align: right; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ramount b.none { color: var(--t3); font-weight: 400; }
+.rbar { height: 9px; }
+.rbar i { display: block; height: 100%; min-width: 2px; border-radius: 3px; }
+.rbar i.est { background: repeating-linear-gradient(135deg, var(--shrink) 0 2px, color-mix(in oklch, var(--shrink) 32%, transparent) 2px 4.5px); }
+.rbar i[style*="width: 0%"] { min-width: 0; }
+.rq { grid-column: 1 / -1; justify-self: start; padding: 0 8px; border-radius: var(--r-pill); outline: 1.5px dashed var(--t3); outline-offset: -1.5px; color: var(--t3); font-size: var(--fs-xs); line-height: 17px; }
+.rlast { display: flex; align-items: center; gap: 6px; font-size: var(--fs-s); color: var(--t2); white-space: nowrap; min-width: 0; }
+.rlast .none { color: var(--t3); }
+.rskip { flex: none; overflow: hidden; text-overflow: ellipsis; color: color-mix(in oklch, var(--warn) 70%, var(--t1)); background: color-mix(in oklch, var(--warn) 16%, transparent); }
+.rnext { position: relative; height: 14px; width: 100%; }
+.rnext::before { content: ""; position: absolute; inset: 6px 0 auto; height: 2px; border-radius: 2px; background: var(--line); }
+.rnext i { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--acc); }
+.rnext i.later { background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--acc); }
+.rnext i.wait { background: var(--warn); }
+.rfold { width: 100%; text-align: left; color: var(--t2); }
+.rfold .rrow-name b { color: var(--t2); }
+.rfold-mark { color: var(--t3); text-align: center; font-weight: 600; }
+.rfold-chips { grid-column: span 2; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 0; }
+.rfold .rnext i { width: 7px; height: 7px; top: 3.5px; margin-left: -3.5px; background: var(--t3); }

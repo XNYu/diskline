@@ -1,0 +1,6 @@
+[project]
+name = "diskline"
+version = "0.1.0"
+description = "A personal macOS disk monitor with a dashboard and stdio MCP tools"
+requires-python = ">=3.11,<3.15"
+dependencies = ["mcp>=1.12,<2"]

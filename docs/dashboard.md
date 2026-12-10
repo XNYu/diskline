@@ -1,0 +1,15 @@
+# Dashboard
+
+## Install
+
+Installing needs [uv](https://docs.astral.sh/uv/), which sets up Python 3.11–3.14 (and downloads it if the Mac has none). Without uv, `./diskline` stops with how to install it: `brew install uv`, or uv's official installer. The Xcode Command Line Tools (`xcode-select --install`) are needed to build the scanner from source and the menu bar app; without them, install uses the prebuilt scanner (see [Prebuilt scanner](scanner.md#prebuilt-scanner)) and skips the menu bar app. The install command builds or copies the scanner, signs it (see [Signing the scanner](scanner.md#signing-the-scanner)), builds the menu bar app, registers two user LaunchAgents and prints the dashboard address `http://127.0.0.1:47811`. `./diskline open` opens it in the browser; the menu bar item opens it in its own window. Monitoring starts on its own after you log back in to the Mac. Set `DISKLINE_PORT` before installing to change the port.
+
+## Views
+
+The dashboard has five views:
+
+- **Overview**: a capacity bar split by top-level folder, hidden space and the container's other volumes, the 24-hour change of free space, home folder ranking, 24-hour changes, large files, the capacity chart with the forecast pace ahead, top writers, the latest weekly digest and recent alerts. Click **Hidden space** or **Other volumes** to see what they hold.
+- **Space**: a sunburst linked to a list, for drilling down level by level. Each child shows its size (each block on disk counted once, see How it measures), what deleting it frees, du beneath when clones make it larger, its share, change and trend over 24 hours, 7 days or 30 days, and its label. In the share bar the lighter part is kept by copies elsewhere and a dashed tail stands for copies du also counts. Chips above the list show one category of labels, or what has no label; the sunburst fades the rest. Click a trend or the sunburst center to see that folder's three sizes and its size history for 30 days, and to add, edit or remove its label.
+- **Changes**: the specific folders or files that gained or freed the most space in the chosen period, comparing the disk's actual change with the scanned change. **Replaced** entries stand for a folder's items matching a name pattern (e.g. `~/.cache/uv/archive-v0/*` or a temp copy `code_sign_clone.*`) and show their net change; **Moved** entries are a folder renamed with the same recorded contents, or an item moved under the same name, within 1%. The same category chips as on the Space view filter the list. Each row carries a glyph for how sure the number is (see How sure each number is below); hover it for what Diskline saw.
+- **Cleanup**: choose a scope and set the days to keep, the MiB cap per run and the free-space trigger. Previews of folders rules list each folder with its size, when it was last touched and why it qualifies, and the folders kept. The Alerts section sets the notification thresholds, the Menu bar section switches the menu bar item on and off, and the History list also shows cleaned folders that came back.
+- **Agent**: copy this Mac's MCP config, set what agents may do, and see the labels agents set, with **Undo**.
