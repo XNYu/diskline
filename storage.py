@@ -45,7 +45,7 @@ SIZE_COLUMNS = ("attributed_bytes", "exclusive_bytes")
 # needs one (sizes not measured yet, or no shared groups to carry forward).
 # The first full scan clears it, whatever it could measure.
 MIGRATION_SCAN = "migration_scan"
-RULE_SEED = 4
+RULE_SEED = 5
 # Last seed level that added starter rules. Level 3 only renames them, so
 # upgrading from 2 does not bring back a starter rule the owner deleted.
 STARTER_SEED = 2
@@ -76,6 +76,20 @@ TARGET_RULES = (
     ),
     ("puppeteer-browsers", "Old Puppeteer browsers", "puppeteer_browsers", 90, 4096, 0),
     ("stale-node-modules", "Stale node_modules", "stale_node_modules", 90, 10240, 0),
+)
+# Level 5 adds the build-output rules once, disabled: the safe tier, and the
+# review tier as its own rule so including it is a separate choice.
+BUILD_SEED = 5
+BUILD_RULES = (
+    ("build-outputs", "Stale build outputs", "build_outputs", 90, 20480, 0),
+    (
+        "build-outputs-review",
+        "Stale build outputs (review)",
+        "build_outputs_review",
+        180,
+        10240,
+        0,
+    ),
 )
 # Rule columns added for schedules and run conditions (cleanup.py):
 # frequency every|daily|weekly|manual; every_hours for every (NULL: the kind's
@@ -143,8 +157,8 @@ THREAD_STALE_AFTER = {
 
 
 @contextlib.contextmanager
-def db():
-    conn = sqlite3.connect(STATE / "diskline.sqlite3", timeout=12)
+def db(timeout=12):
+    conn = sqlite3.connect(STATE / "diskline.sqlite3", timeout=timeout)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
     try:
@@ -152,6 +166,23 @@ def db():
             yield conn
     finally:
         conn.close()
+
+
+# Commands run with `diskline run` (headroom.py): free space of the volume at
+# start, lowest (low_at: seconds after start) and end, in bytes; state running,
+# done or lost; series a JSON list of at most 200 [seconds, free] points that
+# keeps the lowest; other the same for the working folder's volume when it is
+# another one; overlaps the ids of recorded runs that ran at the same time.
+# headroom.py adds only these to an existing database, without initialize().
+RUN_SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS run(id INTEGER PRIMARY KEY, label TEXT NOT NULL, cwd TEXT,
+        command TEXT, pid INTEGER, started REAL NOT NULL, ended REAL,
+        state TEXT NOT NULL DEFAULT 'running', exit_code INTEGER, signal INTEGER,
+        volume TEXT, free_start INTEGER, free_low INTEGER, low_at REAL, free_end INTEGER,
+        peak_need INTEGER, net INTEGER, interval_ms INTEGER, samples INTEGER,
+        series TEXT, other TEXT, overlaps TEXT)""",
+    "CREATE INDEX IF NOT EXISTS run_label ON run(label, started)",
+)
 
 
 def platform_rules(rules):
@@ -209,8 +240,68 @@ def initialize():
             CREATE TABLE IF NOT EXISTS label_change(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL,
                 path TEXT NOT NULL, actor TEXT NOT NULL, before TEXT, after TEXT,
                 undone INTEGER NOT NULL DEFAULT 0);
-        """)
+            -- Coding-agent sessions (sessions.py): one agent process by pid and
+            -- start key, its sampled writes (written) and what its processes had
+            -- written before they were first seen (written_before), kept 30 days.
+            -- agent_process holds the member processes (pid, start key, boot)
+            -- still running or seen in the last hour: a process's earlier
+            -- writes count only once.
+            CREATE TABLE IF NOT EXISTS agent_session(id TEXT PRIMARY KEY, agent TEXT NOT NULL,
+                pid INTEGER NOT NULL, start INTEGER NOT NULL, program TEXT, cwd TEXT,
+                cwd_basis TEXT, parent TEXT, first_seen INTEGER NOT NULL,
+                last_seen INTEGER NOT NULL, alive INTEGER NOT NULL DEFAULT 1,
+                written INTEGER NOT NULL DEFAULT 0, written_before INTEGER NOT NULL DEFAULT 0,
+                processes INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS agent_process(
+                session TEXT REFERENCES agent_session ON DELETE CASCADE,
+                pid INTEGER, start INTEGER, seen INTEGER NOT NULL, boot TEXT,
+                PRIMARY KEY(session,pid,start)) WITHOUT ROWID;
+            CREATE INDEX IF NOT EXISTS agent_process_key ON agent_process(pid,start);
+            CREATE TABLE IF NOT EXISTS agent_sample(ts INTEGER REFERENCES sample ON DELETE CASCADE,
+                session TEXT REFERENCES agent_session ON DELETE CASCADE, written INTEGER,
+                processes INTEGER, PRIMARY KEY(session,ts));
+            CREATE INDEX IF NOT EXISTS agent_sample_ts ON agent_sample(ts);
+            -- Sampled writes of every visible process, beside the agents' share.
+            CREATE TABLE IF NOT EXISTS write_total(ts INTEGER PRIMARY KEY
+                REFERENCES sample ON DELETE CASCADE, written INTEGER NOT NULL);
+            -- Path claims (claims.py): a folder an agent made, its lease, the
+            -- process holding it (pid and start time in microseconds), the
+            -- folder's identity (dev, ino) and fingerprints (JSON) at claim,
+            -- renew and release, and the SHA-256 of the token renewing and
+            -- releasing need. ended is kept, reclaimed or gone once closed.
+            CREATE TABLE IF NOT EXISTS claim(id TEXT PRIMARY KEY, path TEXT NOT NULL,
+                purpose TEXT NOT NULL, client TEXT, pid INTEGER, pid_start INTEGER, process TEXT,
+                cwd TEXT, dev INTEGER NOT NULL, ino INTEGER NOT NULL, created INTEGER NOT NULL,
+                term_start INTEGER NOT NULL, ttl INTEGER NOT NULL, expires INTEGER NOT NULL,
+                renewed INTEGER, renewals INTEGER NOT NULL DEFAULT 0, released INTEGER,
+                outcome TEXT CHECK(outcome IN ('done','keep')), closed INTEGER,
+                ended TEXT CHECK(ended IN ('kept','reclaimed','gone')),
+                fp_claim TEXT, fp_renew TEXT, fp_release TEXT, git TEXT, label TEXT,
+                holders TEXT, token_hash TEXT);
+            CREATE INDEX IF NOT EXISTS claim_open ON claim(closed, path);
+            CREATE TABLE IF NOT EXISTS claim_event(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL,
+                claim_id TEXT NOT NULL, action TEXT NOT NULL, actor TEXT NOT NULL, who TEXT);
+        """ + ";".join(RUN_SCHEMA))
         conn.execute("BEGIN IMMEDIATE")
+        # Agent members before seen and boot: keep the rows (what was already
+        # counted); seen 0 lets exited ones go, boot NULL is any boot.
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(agent_process)")}
+        if "seen" not in columns:
+            conn.execute("ALTER TABLE agent_process ADD COLUMN seen INTEGER NOT NULL DEFAULT 0")
+        if "boot" not in columns:
+            conn.execute("ALTER TABLE agent_process ADD COLUMN boot TEXT")
+        # Path claims: every process that held a claim (a JSON list), the
+        # token's hash, and the agent process each call counts against.
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(claim)")}
+        if "holders" not in columns:
+            conn.execute("ALTER TABLE claim ADD COLUMN holders TEXT")
+        if "token_hash" not in columns:
+            conn.execute("ALTER TABLE claim ADD COLUMN token_hash TEXT")
+        columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(claim_event)")
+        }
+        if "who" not in columns:
+            conn.execute("ALTER TABLE claim_event ADD COLUMN who TEXT")
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(scan)")}
         if "reason" not in columns:
             conn.execute(
@@ -272,6 +363,11 @@ def initialize():
             conn.executemany(
                 "INSERT OR IGNORE INTO rule(id,name,scope,days,cap_mib,below_gib) VALUES(?,?,?,?,?,?)",
                 platform_rules(TARGET_RULES),
+            )
+        if level < BUILD_SEED:
+            conn.executemany(
+                "INSERT OR IGNORE INTO rule(id,name,scope,days,cap_mib,below_gib) VALUES(?,?,?,?,?,?)",
+                platform_rules(BUILD_RULES),
             )
         if level < 3:
             # Give starter rules their English name unless the owner renamed them.

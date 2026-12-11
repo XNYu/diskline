@@ -1042,7 +1042,8 @@ class MigrationTests(unittest.TestCase):
             state.mkdir()
             # A database as the previous version left it: no label tables.
             conn = sqlite3.connect(state / "diskline.sqlite3")
-            conn.executescript("""
+            # It is at the current starter-rule level, so no rules are added.
+            conn.executescript(f"""
                 CREATE TABLE node(path TEXT PRIMARY KEY, parent TEXT, kind TEXT, bytes INTEGER,
                     files INTEGER, dirs INTEGER, unreadable INTEGER, mtime INTEGER, first_seen INTEGER,
                     updated INTEGER, pbytes INTEGER);
@@ -1052,7 +1053,7 @@ class MigrationTests(unittest.TestCase):
                     cap_mib INTEGER, below_gib INTEGER, enabled INTEGER DEFAULT 0, version INTEGER DEFAULT 1,
                     last_run INTEGER DEFAULT 0, root TEXT, patterns TEXT);
                 CREATE TABLE setting(key TEXT PRIMARY KEY, value TEXT);
-                INSERT INTO setting VALUES('rule_seed','4');
+                INSERT INTO setting VALUES('rule_seed','{storage.RULE_SEED}');
                 INSERT INTO node VALUES('/home/tool','/home','d',4096,1,1,0,0,1,1,4096);
                 INSERT INTO audit(ts,rule_id,path,bytes,status,reason)
                     VALUES(1,'manual','~/old.iso',100,'trashed','');

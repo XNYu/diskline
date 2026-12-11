@@ -34,6 +34,8 @@ CATEGORIES = {
     "temp": "Temporary files",
     "system": "macOS",
     "managed": "Managed by IT or security software",
+    # Set by path claims (claims.py): a folder an agent made for a task.
+    "agent-work": "Folders agents claimed for a task",
 }
 # (pattern, label, category) or (pattern, label, category, note).
 PATTERNS = (

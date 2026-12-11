@@ -400,7 +400,7 @@ class RuleTests(unittest.TestCase):
         english = {
             key: name
             for key, name, *_ in storage.platform_rules(
-                storage.STARTER_RULES + storage.TARGET_RULES
+                storage.STARTER_RULES + storage.TARGET_RULES + storage.BUILD_RULES
             )
         }
         self.assertEqual({r["id"]: r["name"] for r in cleanup.rules()}, english)

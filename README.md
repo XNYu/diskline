@@ -14,6 +14,8 @@ Update later with `git -C ~/diskline pull && ~/diskline/diskline install`. Other
 ~/diskline/diskline open      # http://127.0.0.1:47811
 ~/diskline/diskline status
 ~/diskline/diskline stop      # removes the services and the app; history stays
+~/diskline/diskline run --label ios -- xcodebuild build   # records the build's lowest free space
+~/diskline/diskline run --need auto --strict -- make      # checks first; exit 75 when it won't fit
 ```
 
 The command gets [uv](https://docs.astral.sh/uv/) from Homebrew if it is missing; without Homebrew, use [uv's installer](https://docs.astral.sh/uv/getting-started/installation/) first. The Xcode Command Line Tools (`xcode-select --install`) are needed to build the scanner from source and the menu bar app; without them, install uses the checked [prebuilt scanner](docs/scanner.md#prebuilt-scanner) and skips the app. Set `DISKLINE_PORT` to change the port.
@@ -24,11 +26,11 @@ Each new scanner build asks for your login password before signing (up to twice,
 
 | View | What it shows |
 |---|---|
-| Overview | Capacity bar, free-space forecast, 24-hour changes, large files, top writers, weekly digest, alerts |
+| Overview | Capacity bar, free-space forecast, 24-hour changes, large files, top writers (processes or agents), builds and headroom, weekly digest, alerts |
 | Space | Sunburst and list, three sizes per folder (Size, du, Frees), labels, 30-day history |
 | Changes | What gained or freed space, with Replaced / Moved folding and a certainty glyph |
-| Cleanup | Rules, previews, schedules, alert thresholds, menu bar switch, history |
-| Agent | MCP config, agent permissions, agent labels with Undo |
+| Cleanup | Rules, previews, schedules, duplicate large files, alert thresholds, menu bar switch, history |
+| Agent | Coding-agent sessions by bytes written, MCP config, agent permissions, path claims with their lease and reclaim review, agent labels with Undo |
 
 The [menu bar app](docs/menubar.md) shows free space, a popover summary and the dashboard in its own window.
 
@@ -54,7 +56,7 @@ Other clients take this JSON; the dashboard's Agent view shows it with your path
 }
 ```
 
-Agents can read everything, draft rules, label folders and review Git worktrees. Enabling a rule, moving to the Trash, turning alerts off and allowing protected folders stay off until you allow them in the Agent view, and anything that deletes needs a one-time token from a preview. See [MCP server and agents](docs/agents.md) and [the worktree review procedure](docs/worktree-review.md).
+Agents can read everything, draft rules, label folders, claim the scratch folders they make (a lease that ends in your Trash review, never a deletion) and review Git worktrees. Enabling a rule, moving to the Trash, turning alerts off and allowing protected folders stay off until you allow them in the Agent view, and anything that deletes needs a one-time token from a preview. See [MCP server and agents](docs/agents.md) and [the worktree review procedure](docs/worktree-review.md).
 
 ## Linux
 
@@ -76,8 +78,9 @@ No network port on the host, only a 0600 Unix socket. See [Linux](docs/linux.md)
 
 - [Dashboard](docs/dashboard.md): install details and each view
 - [How it measures](docs/measuring.md): sizes, clones, incremental scans, hidden space, certainty
-- [Cleanup](docs/cleanup.md): manual removal and automatic rules
+- [Cleanup](docs/cleanup.md): manual removal, duplicates and automatic rules
 - [Forecast and alerts](docs/alerts.md)
+- [Headroom for builds](docs/headroom.md): `diskline run`, peak need and the check before the next run
 - [Labels](docs/labels.md)
 - [Scanner](docs/scanner.md): signing and the prebuilt binary
 - [Menu bar app](docs/menubar.md)

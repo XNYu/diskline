@@ -49,12 +49,42 @@ def port_number(text):
     return value
 
 
+def need_size(text):
+    if text == "auto":
+        return text
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be auto or GiB, e.g. 40") from None
+    if not 0 <= value <= 65536:
+        raise argparse.ArgumentTypeError("must be 0 to 65536 GiB")
+    return value
+
+
 def main():
-    os.umask(0o077)
+    # The command `run` starts keeps the caller's umask.
+    umask = os.umask(0o077)
     parser = argparse.ArgumentParser(prog="diskline")
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("mcp")
     commands.add_parser("status")
+    run = commands.add_parser(
+        "run",
+        help="run a command and record its lowest free space",
+        usage="diskline run [--label NAME] [--need auto|GiB] [--strict] -- COMMAND ...",
+    )
+    run.add_argument("--label", help="name for runs of this command (default: command@folder)")
+    run.add_argument(
+        "--need",
+        type=need_size,
+        help="check first: auto from earlier runs, or a size in GiB",
+    )
+    run.add_argument(
+        "--strict",
+        action="store_true",
+        help="do not start when the check says free space first (exit 75)",
+    )
+    run.add_argument("command", nargs=argparse.REMAINDER)
     install = commands.add_parser("install")
     commands.add_parser("stop")
     commands.add_parser("open")
@@ -92,6 +122,24 @@ def main():
         help="path of diskline on the host, relative to its home folder or absolute",
     )
     args = parser.parse_args()
+    if args.action == "run":
+        import headroom
+
+        # Only the first `--` ends Diskline's options; the rest is the command's.
+        command = args.command[1:] if args.command[:1] == ["--"] else args.command
+        if not command:
+            run.error("no command given, e.g. diskline run -- make")
+        # Arguments are checked before anything starts; once the command has
+        # started, its result is the only one that counts.
+        try:
+            command, label = headroom.prepare(command, args.label)
+        except ValueError as exc:
+            run.error(str(exc))
+        try:
+            code, sig = headroom.run(command, label, args.need, args.strict, umask=umask)
+        except KeyboardInterrupt:  # Ctrl-C during the check, before the command started
+            code, sig = 128 + signal.SIGINT, signal.SIGINT
+        headroom.exit_like(code, sig)
     if args.action == "remote":
         import remote as forward
 

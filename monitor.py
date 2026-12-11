@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import logging
 import os
 import selectors
 import subprocess
 import threading
 import time
 
+import sessions
 import space
 from storage import EVENTS, INTERVAL, LINUX, SCANNER, VOLUME, WorkerHealth, db, status
 
@@ -181,12 +183,19 @@ class Collector:
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             current = {}
             status("writers", str(exc))
+        # The process tree right after the counters, for agent sessions.
+        table = failed = None
+        if current:
+            try:
+                table = sessions.process_table()
+            except Exception as exc:  # never costs the sample
+                failed = exc
         interval = (
             now - self.last_ts
             if self.last_ts and now > self.last_ts and self.previous
             else None
         )
-        rows = []
+        rows, deltas = [], {}
         for key, (name, lifetime, birth) in current.items():
             delta = None
             if interval:
@@ -194,6 +203,7 @@ class Collector:
                     delta = max(0, lifetime - self.previous[key])
                 elif birth > self.last_ts:
                     delta = lifetime
+            deltas[key] = delta
             rows.append((now, key[0], name, lifetime, delta))
         top = {r[1]: r for r in sorted(rows, key=lambda r: r[3], reverse=True)[:30]}
         top.update(
@@ -221,6 +231,25 @@ class Collector:
         self.previous = {key: p[1] for key, p in current.items()}
         self.last_ts = now
         status("collector", "active")
+        if table is not None:
+            self.sessions(now, table, current, deltas, interval)
+        elif failed is not None:
+            status("sessions", f"{type(failed).__name__}: {failed}"[:500])
+
+    def sessions(self, now, table, current, deltas, interval):
+        """Agent sessions in their own transaction, after the sample is saved:
+        a failure here never costs the sample."""
+        try:
+            observed = sessions.observe(table, current, deltas, boot=self.boot)
+            total = sum(d for d in deltas.values() if d) if interval else None
+            alive = {(p.pid, sessions.skey(p)) for p in table.values()}
+            with db() as conn:
+                sessions.record(conn, now, observed, total, alive, self.boot)
+        except Exception as exc:
+            logging.exception("Agent sessions failed")
+            status("sessions", f"{type(exc).__name__}: {exc}"[:500])
+            return
+        status("sessions", "active")
 
     def collect(self):
         health = WorkerHealth("sampler")

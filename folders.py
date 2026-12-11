@@ -2,8 +2,9 @@
 
 Candidates are real folders at a fixed depth under a scope's fixed roots (Xcode
 DerivedData, device support, Gradle distributions, browser builds), or
-node_modules folders the scanner recorded. "Untouched" means the newest mtime
-or ctime of the folder and everything inside it is older than the cutoff. The
+node_modules and build-output folders (builds.py) the scanner recorded.
+"Untouched" means the newest mtime or ctime of the folder and everything
+inside it is older than the cutoff. The
 walk never follows symlinks, stays on one volume and stops at an entry cap; a
 folder that hits the cap counts as recently touched.
 
@@ -46,6 +47,7 @@ MAX_SKIPPED = 50
 LSOF = "/usr/sbin/lsof"
 LSOF_TIMEOUT = 30
 GIT_TIMEOUT = 20
+GIT_PATHS = 100_000  # bytes of paths per git call (macOS allows 1 MiB of arguments)
 DATA = "/System/Volumes/Data"
 # node_modules is never touched in Library (app data, iCloud, caches), in
 # Applications or Public, inside app bundles, or under any hidden folder: those
@@ -92,6 +94,7 @@ def survey(
     cap=WALK_ENTRIES,
     levels=None,
     skip=(),
+    prune=(),
     top_ctime=True,
     owned=False,
     no_git=False,
@@ -103,7 +106,8 @@ def survey(
     "budget" when the run's budget is spent, "volume" when another volume is
     mounted inside and "unreadable" on a read error. levels limits how deep the
     walk goes. Folders named in skip count with their own times but are not
-    entered. top_ctime=False ignores the folder's own ctime, which the claiming
+    entered, as are the folders at the relative paths (tuples) in prune.
+    top_ctime=False ignores the folder's own ctime, which the claiming
     rename changes. owned=True stops with "owner" at an entry another user owns;
     no_git=True stops with "git" at any .git entry (a repository inside)."""
     top = os.fstat(fd)
@@ -115,7 +119,7 @@ def survey(
     seen = 0
     uid = os.getuid()
 
-    def walk(dfd, level):
+    def walk(dfd, level, prefix):
         nonlocal newest, size, seen
         for name in os.listdir(dfd):
             seen += 1
@@ -136,6 +140,9 @@ def survey(
             size += st.st_blocks * 512
             if not stat.S_ISDIR(st.st_mode) or name in skip:
                 continue
+            here = (*prefix, name) if prune else prefix
+            if prune and here in prune:
+                continue
             if st.st_dev != device:
                 raise _Stop("volume")
             if levels is not None and level >= levels:
@@ -144,12 +151,12 @@ def survey(
                 raise _Stop("large")
             sub = os.open(name, cleanup.DIRECTORY_FLAGS, dir_fd=dfd)
             try:
-                walk(sub, level + 1)
+                walk(sub, level + 1, here)
             finally:
                 os.close(sub)
 
     try:
-        walk(fd, 1)
+        walk(fd, 1, ())
     except _Stop as stop:
         return Survey(stop.args[0], newest, None)
     except OSError:
@@ -576,8 +583,9 @@ def recorded_node_modules():
 
 
 def project_root(parent):
-    """The nearest folder from parent up to (not including) home that holds a
-    .git entry, so a monorepo counts as one project; else parent itself."""
+    """(project, in a repository): the nearest folder from parent up to (not
+    including) home that holds a .git entry, so a monorepo counts as one
+    project; else parent itself."""
     for depth in range(len(parent), 0, -1):
         try:
             os.lstat(cleanup.HOME.joinpath(*parent[:depth], ".git"))
@@ -589,9 +597,11 @@ def project_root(parent):
     return parent, False
 
 
-def project_survey(project, cutoff, budget):
+def project_survey(project, cutoff, budget, prune=()):
+    """A project's survey: node_modules and the outputs at the relative
+    paths in prune are left to their own surveys."""
     with cleanup.open_directory(project) as fd:
-        return survey(fd, cutoff, budget, skip=("node_modules",))
+        return survey(fd, cutoff, budget, skip=("node_modules",), prune=frozenset(prune))
 
 
 def node_modules(now, cutoff, budget, result):
@@ -665,7 +675,7 @@ def tracked(entry):
     if problem:
         return None
     done = explain.run(
-        [explain.GIT, "-C", project, "ls-files", "-z", "--", inside],
+        [explain.GIT, "--literal-pathspecs", "-C", project, "ls-files", "-z", "--", inside],
         GIT_TIMEOUT,
         explain.git_env(project, explain.GIT_SAFE),
     )
@@ -674,9 +684,152 @@ def tracked(entry):
     return bool(done[1])
 
 
-def plan(rule, now, opened):
+def unignored(entry):
+    """True when the folder holds files git neither tracks nor ignores (work a
+    person may have made there), None when unknown. Run as tracked() runs git."""
+    import explain
+
+    project = str(cleanup.HOME.joinpath(*entry["project"]))
+    inside = "/".join(entry["parts"][len(entry["project"]) :])
+    done = explain.run(
+        [
+            explain.GIT,
+            "--literal-pathspecs",
+            "-C",
+            project,
+            "ls-files",
+            "-z",
+            "--others",
+            "--exclude-standard",
+            "--directory",
+            "--no-empty-directory",
+            "--",
+            inside,
+        ],
+        GIT_TIMEOUT,
+        explain.git_env(project, explain.GIT_SAFE),
+    )
+    if done is None or done[0]:
+        return None
+    return bool(done[1])
+
+
+def git_kept(entry):
+    """Why git keeps a folder in a repository: tracked, or git cannot tell; a
+    review-tier build output must also be ignored. None when it may go."""
+    if not entry.get("repo"):
+        return None
+    known = tracked(entry)
+    if known is None or known:
+        return "Tracked by git" if known else "Cannot check git"
+    if entry.get("tier") == "review":
+        loose = unignored(entry)
+        if loose is None or loose:
+            return "Not ignored by git" if loose else "Cannot check git"
+    return None
+
+
+def git_listed(project, options, paths):
+    """What git ls-files -z with these options lists under the paths
+    (relative to the home-relative project), run as tracked() runs git, with
+    the paths in batches of at most GIT_PATHS bytes: folded paths without a
+    trailing slash, or None when git fails."""
+    import explain
+
+    where = str(cleanup.HOME.joinpath(*project))
+    env = explain.git_env(where, explain.GIT_SAFE)
+    batches, size = [[]], 0
+    for path in paths:
+        size += len(os.fsencode(path)) + 1
+        if batches[-1] and size > GIT_PATHS:
+            batches.append([])
+            size = len(os.fsencode(path)) + 1
+        batches[-1].append(path)
+    listed = []
+    for batch in batches:
+        done = explain.run(
+            [explain.GIT, "--literal-pathspecs", "-C", where, "ls-files", "-z", *options]
+            + ["--", *batch],
+            GIT_TIMEOUT,
+            env,
+        )
+        if done is None or done[0]:
+            return None
+        for raw in done[1].split(b"\0"):
+            if raw:
+                listed.append(cleanup.fold(os.fsdecode(raw)).rstrip("/"))
+    return listed
+
+
+def git_kept_all(project, entries):
+    """git_kept of several folders in the repository at project, asking git
+    once per question for all of them (one layout check, one tracked listing,
+    one listing of loose files for the review tier) instead of once per
+    folder. Each listed path is mapped back to the folders it is in, or that
+    are in it; when one matches none (git spelled it differently), every
+    folder is asked on its own. Returns the reasons in the order of entries."""
+    import explain
+
+    _, _, problem = explain.layout(
+        str(cleanup.HOME.joinpath(*project)),
+        "work",
+        explain.Budget(GIT_TIMEOUT),
+        explain.locked_folders(),
+    )
+    if problem:
+        return ["Cannot check git"] * len(entries)
+    rel = ["/".join(entry["parts"][len(project) :]) for entry in entries]
+    exact, around = {}, {}
+    for i, path in enumerate(rel):
+        bits = cleanup.fold(path).split("/")
+        exact.setdefault("/".join(bits), set()).add(i)
+        for depth in range(1, len(bits)):
+            around.setdefault("/".join(bits[:depth]), set()).add(i)
+
+    def owners(path):
+        bits = path.split("/")
+        found = set(around.get(path, ()))
+        for depth in range(1, len(bits) + 1):
+            found |= exact.get("/".join(bits[:depth]), set())
+        return found
+
+    reasons = [None] * len(entries)
+    asks = (
+        ((), range(len(entries)), "Tracked by git"),
+        (
+            ("--others", "--exclude-standard", "--directory", "--no-empty-directory"),
+            None,
+            "Not ignored by git",
+        ),
+    )
+    for options, among, why in asks:
+        if among is None:
+            among = [
+                i for i, e in enumerate(entries) if e.get("tier") == "review" and not reasons[i]
+            ]
+        if not among:
+            continue
+        listed = git_listed(project, options, [rel[i] for i in among])
+        if listed is None:
+            for i in among:
+                reasons[i] = "Cannot check git"
+            continue
+        wanted = set(among)
+        for path in listed:
+            hit = owners(path) & wanted
+            if not hit:
+                return [git_kept(entry) for entry in entries]
+            for i in hit:
+                reasons[i] = why
+    return reasons
+
+
+def plan(rule, now, opened, others=False):
     """Folders the rule would remove now, oldest first, within the per-run caps.
-    opened is the open_files() set; None skips the open-files filter (preview)."""
+    opened is the open_files() set; None skips the open-files filter (preview).
+    For build outputs, others=True also lists under "others" the folders of
+    the other tier that pass the same checks (they are never removed), with
+    their keep lines and limit in "others_report", apart from the rule's."""
     spec = spec_of(rule)
     cutoff = now - rule["days"] * DAY
     budget = Budget()
@@ -689,8 +842,15 @@ def plan(rule, now, opened):
         "unreadable": 0,
         "scope_exists": False,
     }
+    shown, aside = [], None
     if spec.get("finder") == "node_modules":
         found = node_modules(now, cutoff, budget, result)
+    elif spec.get("finder") == "build_outputs":
+        import builds
+
+        if others:
+            aside = {"skipped": [], "recent": 0, "limited": False, "unreadable": 0}
+        found, shown = builds.find(spec["tiers"], now, cutoff, budget, result, aside)
     else:
         found = under_roots(spec, now, cutoff, budget, result)
     found.sort(key=lambda entry: entry["touched"])
@@ -711,35 +871,46 @@ def plan(rule, now, opened):
         ):
             result["limited"] = True
             continue
-        if entry.get("repo"):
-            known = tracked(entry)
-            if known is None or known:
-                skip(
-                    result,
-                    entry["parts"],
-                    "Tracked by git" if known else "Cannot check git",
-                )
-                continue
+        # Build outputs come with git's verdict (builds.git_checked).
+        why = entry["git"] if "git" in entry else git_kept(entry)
+        if why:
+            skip(result, entry["parts"], why)
+            continue
         result["bytes"] += entry["bytes"]
         result["folders"].append(entry)
+    if aside is not None:
+        result["others"], result["others_report"] = [], aside
+        for entry in sorted(shown, key=lambda entry: entry["touched"]):
+            if entry["sig"][0] != device:
+                skip(aside, entry["parts"], "Folder is on another volume")
+            elif opened is not None and full_path(entry["parts"]) in opened:
+                skip(aside, entry["parts"], "Files open inside")
+            elif len(result["others"]) >= MAX_FOLDERS:
+                aside["limited"] = True
+            else:
+                result["others"].append(entry)
     return result
 
 
 def preview(rule, now=None):
     now = clock() if now is None else now
     opened = open_files()
-    result = plan(rule, now, opened)
     spec = spec_of(rule)
-    folders = [
-        {
-            "path": display(f["parts"]),
-            "bytes": f["bytes"],
-            "touched": int(f["touched"]),
-            "reason": f["reason"],
+    outputs = spec.get("finder") == "build_outputs"
+    result = plan(rule, now, opened, others=outputs)
+    folders = [shown_entry(f) for f in result.pop("folders")]
+    extra = {}
+    if outputs:
+        import builds
+
+        others = [shown_entry(f) for f in result.pop("others")]
+        aside = result.pop("others_report")
+        extra = builds.summary(folders, others, spec["tiers"]) | {
+            "not_included": others,
+            "not_included_skipped": aside["skipped"],
+            "not_included_limited": aside["limited"],
         }
-        for f in result.pop("folders")
-    ]
-    return result | {
+    return result | extra | {
         "kind": "folders",
         "root": cleanup.label(rule),
         "roots": [cleanup.shown(r) for r in spec["roots"]],
@@ -750,6 +921,25 @@ def preview(rule, now=None):
         "max_folders": MAX_FOLDERS,
         "note": spec.get("note", ""),
     }
+
+
+def shown_entry(entry):
+    """A planned folder as previews show it; build outputs add their project
+    (the folder with the marker), types, tier and output name."""
+    shown = {
+        "path": display(entry["parts"]),
+        "bytes": entry["bytes"],
+        "touched": int(entry["touched"]),
+        "reason": entry["reason"],
+    }
+    if "tier" in entry:
+        shown |= {
+            "project": display(entry["marker"]),
+            "types": entry["types"],
+            "tier": entry["tier"],
+            "artifact": entry["artifact"],
+        }
+    return shown
 
 
 def still_on(rule):
@@ -769,10 +959,13 @@ def run(rule, now, beat=None):
         cleanup.audit(now, rule["id"], where, 0, "skipped", "Cannot check open files")
         return
     result = plan(rule, now, opened)
+    # A project is checked once, before its first folder goes: removing that
+    # folder changes the project folder's own times.
+    projects = {}
     for entry in result["folders"]:
         if not still_on(rule):
             break
-        apply(rule, entry, now, beat)
+        apply(rule, entry, now, beat, projects)
         if beat:
             beat()
     if not result["folders"]:
@@ -788,7 +981,22 @@ def run(rule, now, beat=None):
         cleanup.audit(now, rule["id"], where, 0, "checked", reason)
 
 
-def apply(rule, entry, now, beat=None):
+def project_idle(entry, cutoff, projects=None):
+    """Whether the planned folder's project is still untouched. Build outputs
+    reuse the answer for the project's later folders in the same run."""
+    reuse = projects is not None and "prune" in entry
+    if reuse and entry["project"] in projects:
+        return projects[entry["project"]]
+    idle = (
+        project_survey(entry["project"], cutoff, Budget(), entry.get("prune", ())).state
+        == "old"
+    )
+    if reuse:
+        projects[entry["project"]] = idle
+    return idle
+
+
+def apply(rule, entry, now, beat=None, projects=None):
     """Claim, check again and delete one planned folder. Returns the outcome."""
     parts, name = entry["parts"], entry["parts"][-1]
     cutoff = now - rule["days"] * DAY
@@ -812,9 +1020,8 @@ def apply(rule, entry, now, beat=None):
                 outcome, reason = "skipped", "Folder changed"
             elif os.fstat(holding).st_dev != st.st_dev:
                 outcome, reason = "skipped", "Folder is on another volume"
-            elif (
-                entry.get("project") is not None
-                and project_survey(entry["project"], cutoff, Budget()).state != "old"
+            elif entry.get("project") is not None and not project_idle(
+                entry, cutoff, projects
             ):
                 outcome, reason = "skipped", "Project changed"
             else:
@@ -992,6 +1199,10 @@ def recover():
 
 def target(key, spec):
     """cleanup_targets entry: where the scope's folders are and their recorded size."""
+    if spec.get("finder") == "build_outputs":
+        import builds
+
+        return builds.target(key, spec)
     entry = {"scope": key, "name": spec["name"], "kind": "folders"}
     if spec.get("finder") == "node_modules":
         rows = recorded_node_modules()

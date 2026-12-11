@@ -206,6 +206,26 @@ SCOPES = {
         "where": "node_modules in idle projects",
         "note": "node_modules of at least 16 MiB where nothing, in the project or inside node_modules, has changed for N days. Run npm, pnpm or yarn install to get it back. Hidden folders, Library, app bundles, locked folders, node_modules tracked by git and node_modules holding a git repository are left alone.",
     },
+    # Build outputs next to a project file (builds.py, after kondo and npkill).
+    # Two tiers, one scope each, so the review tier is a separate opt-in rule.
+    "build_outputs": {
+        "kind": "folders",
+        "name": "Stale build outputs",
+        "roots": (),
+        "finder": "build_outputs",
+        "tiers": ("safe",),
+        "where": "Build outputs in idle projects",
+        "note": "Build outputs and caches of at least 16 MiB next to their project file (target by Cargo.toml or pom.xml, .gradle, .build, .next, .pytest_cache and more) where nothing in the project or inside has changed for N days. The next build recreates them. Hidden folders, Library, app bundles, locked folders, folders tracked by git and folders holding a git repository or a project file are left alone. Generic folders such as build, dist, bin and .venv are only listed; the review rule removes them.",
+    },
+    "build_outputs_review": {
+        "kind": "folders",
+        "name": "Stale build outputs (review)",
+        "roots": (),
+        "finder": "build_outputs",
+        "tiers": ("review",),
+        "where": "Generic build folders and environments in idle projects",
+        "note": "Folders with generic names or environment state (build, dist, out, bin, obj, deps, .venv, venv, Pods, .terraform) next to the project file that makes them outputs, in projects where nothing has changed for N days. They can hold hand-made files, so each must hold no project file of its own and, in a repository, be ignored by git; outside one it must hold what its tool writes (a Debug folder in bin, providers in .terraform), and dist, deps and Dart's build stay. Get them back with the tool: the build, uv sync or pip install, pod install, terraform init, mix deps.get.",
+    },
 }
 # Linux offers the scopes that exist there, with Linux paths. Xcode,
 # simulators, Homebrew and diagnostic reports are
@@ -233,6 +253,10 @@ LINUX_SCOPES = {
     "stale_node_modules": {
         "note": "node_modules of at least 16 MiB where nothing, in the project or inside node_modules, has changed for N days. Run npm, pnpm or yarn install to get it back. Hidden folders, node_modules tracked by git and node_modules holding a git repository are left alone.",
     },
+    "build_outputs": {
+        "note": "Build outputs and caches of at least 16 MiB next to their project file (target by Cargo.toml or pom.xml, .gradle, .build, .next, .pytest_cache and more) where nothing in the project or inside has changed for N days. The next build recreates them. Hidden folders, folders tracked by git and folders holding a git repository or a project file are left alone. Generic folders such as build, dist, bin and .venv are only listed; the review rule removes them.",
+    },
+    "build_outputs_review": {},
 }
 CATALOG = SCOPES  # every scope, macOS-only ones included
 if LINUX:
@@ -389,6 +413,10 @@ def scope_list():
                 "where": spec.get("where") or where(spec["roots"]),
                 "uses_days": True,
             }
+            if spec.get("finder") == "build_outputs":
+                import builds
+
+                entry |= builds.scope_info(spec)
         else:
             entry |= {
                 "paths": [shown(t) for t in spec["targets"]],

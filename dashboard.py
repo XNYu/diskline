@@ -13,10 +13,14 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlsplit
 
 import alerts
+import claims
 import cleanup
+import duplicates
+import headroom
 import labels
 import ledger
 import menubar
+import sessions
 import space
 import storage
 import trash
@@ -144,7 +148,9 @@ class Handler(BaseHTTPRequestHandler):
                         "summary": storage.summary(),
                         "scan": space.scan_state(self.server.tracker),
                         "trend": storage.trend(hours),
-                        "writers": storage.writers(mode, 8),
+                        # The card's Agents mode ranks agent sessions instead.
+                        "writers": [] if mode == "agents" else storage.writers(mode, 8),
+                        "sessions": sessions.listing("24h", 8) if mode == "agents" else None,
                         "top": top,
                         "home": home,
                         "changes": changes,
@@ -156,6 +162,8 @@ class Handler(BaseHTTPRequestHandler):
                         "hidden": hidden,
                     },
                 )
+            if parts.path == "/api/sessions":
+                return self.reply(200, sessions.listing(one("window", "24h"), 12))
             if parts.path == "/api/alerts":
                 return self.reply(
                     200,
@@ -164,6 +172,20 @@ class Handler(BaseHTTPRequestHandler):
                         "fields": alerts.fields(),
                         "alerts": alerts.recent(20),
                         "active": alerts.active_conditions(),
+                    },
+                )
+            if parts.path == "/api/runs":
+                # Runs of `diskline run` and the headroom check for one label
+                # (the latest run's when none is asked for).
+                known = headroom.labels_seen()
+                chosen = one("label", None) or (known[0]["label"] if known else None)
+                return self.reply(
+                    200,
+                    {
+                        "runs": headroom.runs(None, 6),
+                        "labels": known,
+                        "check": headroom.check(chosen) if chosen else None,
+                        "interval": headroom.INTERVAL,
                     },
                 )
             if parts.path == "/api/digest":
@@ -244,6 +266,8 @@ class Handler(BaseHTTPRequestHandler):
                         "agent_changes": labels.agent_changes(),
                     },
                 )
+            if parts.path == "/api/duplicates":
+                return self.reply(200, duplicates.overview(one("under", "~"), 100))
             if parts.path == "/api/files":
                 return self.reply(200, space.largest_files(40, one("path", "/")))
             if parts.path == "/api/rules":
@@ -281,6 +305,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, data)
             if parts.path == "/api/agent":
                 return self.reply(200, {"removal": storage.agent_removal()})
+            if parts.path == "/api/claims":
+                # Read only: reclaiming is the Trash preview and its token. Cached
+                # for 30 s, so an open page does not run lsof and git again and again.
+                state = one("state", None) or None
+                return self.reply(200, claims.cached_listing(state, 200))
             if parts.path == "/api/mcp":
                 if storage.LINUX:  # an MCP client on the Mac runs it over ssh
                     return self.reply(200, linux_access()["mcp"])
@@ -373,8 +402,13 @@ class Handler(BaseHTTPRequestHandler):
                 at = int(time.time())
                 path = self.server.tracker.refresh(data["path"])
                 result = {"requested": True, "path": path, "at": at}
+            elif self.path == "/api/duplicates/run":
+                under = data.get("under", "~")
+                if not isinstance(under, str):
+                    raise TypeError("Invalid folder")
+                result = duplicates.start(under)
             elif self.path == "/api/trash/preview":
-                result = trash.preview(data["paths"])
+                result = trash.preview(data["paths"], data.get("keep"), data.get("expected"))
             elif self.path == "/api/trash":
                 result = trash.execute(data["token"], self.server.tracker)
             elif self.path == "/api/fda/open":

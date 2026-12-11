@@ -173,6 +173,56 @@ def writers():
     return snapshot
 
 
+def processes(proc="/proc", wants=None):
+    """{pid: (ppid, start epoch, executable name, argv, start ticks, exe path)}
+    for own processes, the process tree agent sessions are found in. ppid is
+    field 4 of /proc/<pid>/stat and the start field 22 (clock ticks after
+    boot, the start key writers() uses); the start epoch is as writers() gives
+    it. argv (from cmdline) only where wants(name) is true, None otherwise.
+    `proc` is the procfs root (tests)."""
+    tick = os.sysconf("SC_CLK_TCK")
+    with open(f"{proc}/stat", "rb") as f:
+        boot = next(int(line.split()[1]) for line in f if line.startswith(b"btime "))
+    uid = os.getuid()
+    table = {}
+    for name in os.listdir(proc):
+        if not name.isdigit():
+            continue
+        base = f"{proc}/{name}"
+        try:
+            if os.stat(base).st_uid != uid:
+                continue
+            raw = Path(f"{base}/stat").read_bytes()
+            fields = raw[raw.rindex(b")") + 2 :].split()
+            ppid, ticks = int(fields[1]), int(fields[19])
+            try:
+                exe = os.readlink(f"{base}/exe").removesuffix(" (deleted)")
+                program = exe.rsplit("/", 1)[-1]
+            except OSError:  # kernel threads, other users' setuid programs
+                exe, program = None, ""
+            if not program:
+                program = Path(f"{base}/comm").read_bytes().strip().decode("utf8", "replace")
+            argv = None
+            if wants and wants(program):
+                argv = [
+                    os.fsdecode(a)
+                    for a in Path(f"{base}/cmdline").read_bytes().split(b"\0")[:64]
+                ]
+                while argv and not argv[-1]:
+                    argv.pop()
+            table[int(name)] = (ppid, boot + ticks // tick, program, argv or None, ticks, exe)
+        except (OSError, ValueError, IndexError):
+            continue  # exited while being read
+    if not table:
+        raise OSError(errno.ESRCH, "No readable processes")
+    return table
+
+
+def cwd(pid, proc="/proc"):
+    """A process's current folder, from /proc/<pid>/cwd."""
+    return os.readlink(f"{proc}/{pid}/cwd").removesuffix(" (deleted)")
+
+
 def deleted_open(device):
     """Deleted files that own processes still hold open on `device`, each once,
     largest first: path, allocated bytes, logical size, pid and process."""

@@ -13,6 +13,7 @@ const state = {
   path: "/",
   spaceWindow: "24h",
   changeWindow: "24h",
+  sessWindow: "24h",
   home: null,
   colors: new Map(),
   pendingDetail: null,
@@ -259,7 +260,7 @@ for (const b of $("theme").querySelectorAll("button")) b.onclick = () => chooseT
 // Label and note text can come from agents: it only ever goes into text nodes
 // and plain attributes (el, textContent, title), never into HTML.
 const SOURCES = { builtin: ["Built-in", "◇"], user: ["You", "●"], agent: ["Agent", "✦"] };
-const CATEGORY_NAMES = { ai: "AI", unlabeled: "Unlabeled" };
+const CATEGORY_NAMES = { ai: "AI", unlabeled: "Unlabeled", "agent-work": "Agent work" };
 function categoryName(key) {
   return CATEGORY_NAMES[key] || key.charAt(0).toUpperCase() + key.slice(1);
 }
@@ -754,14 +755,24 @@ async function overview() {
   );
   const end = Math.floor(Date.now() / 1000);
   freeChart($("trend"), trend, data.forecast, { start: end - state.hours * 3600, end });
-  const key = state.mode === "interval" ? "delta" : "lifetime";
-  const writers = data.writers.slice(0, 6);
-  const most = writers[0]?.[key] || 1;
-  $("writers").replaceChildren(
-    ...(writers.length ? writers.map((p) => writerRow(p, p[key], most)) : [empty("Waiting for the next process sample")]),
-  );
+  if (state.mode === "agents" && data.sessions) {
+    // Coding-agent sessions by bytes written in 24 hours, as on the Agent view.
+    const list = data.sessions.sessions.filter((s) => s.written).slice(0, 6);
+    const most = list[0]?.written || 1;
+    $("writers").replaceChildren(
+      ...(list.length ? list.map((s) => sessionWriter(s, most)) : [empty(data.sessions.samples ? "No agent wrote in 24 hours" : "Waiting for the next process sample")]),
+    );
+  } else {
+    const key = state.mode === "interval" ? "delta" : "lifetime";
+    const writers = data.writers.slice(0, 6);
+    const most = writers[0]?.[key] || 1;
+    $("writers").replaceChildren(
+      ...(writers.length ? writers.map((p) => writerRow(p, p[key], most)) : [empty("Waiting for the next process sample")]),
+    );
+  }
   weekly(data);
   needs();
+  builds().catch(() => {});
 }
 // The 24-hour change of free space next to Changes in the sidebar, as on the Overview.
 function navNet(free) {
@@ -796,6 +807,192 @@ function writerRow(p, value, most) {
   row.append(av, mid, el("span", "size", bytes(value)));
   row.title = name === p.name ? `${p.name} · PID ${p.pid}` : `${name} · ${p.name} · PID ${p.pid}`;
   return row;
+}
+/* ---------- agent sessions ---------- */
+// A coding-agent session: agent chip, working folder, a meter of bytes written
+// in the window (sampled every 5 minutes, a lower bound), the folder's recorded
+// growth, writes over the window and whether the agent still runs. A session
+// nested in another listed one follows it, indented.
+const AGENT_HUES = { claude: "#c77b68", codex: "#5a98cb", cursor: "#3ca694", gemini: "#30a4aa", copilot: "#7491d0", aider: "#60a474", opencode: "#b57baf", goose: "#c87979", amp: "#b98749" };
+function agentHue(agent) {
+  if (AGENT_HUES[agent]) return AGENT_HUES[agent];
+  let h = 0;
+  for (const c of agent || "") h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+function agentChip(s) {
+  const av = el("span", "av agent-av", (s.agent_name.match(/[a-z0-9]/i)?.[0] || "?").toUpperCase());
+  av.style.setProperty("--hue", agentHue(s.agent));
+  av.setAttribute("aria-hidden", "true");
+  return av;
+}
+// The working folder as Diskline records it (cwd_growth.path), else as the process reported it.
+function sessPath(s) {
+  return s.cwd && s.cwd !== "/" ? s.cwd_growth?.path || s.cwd : null;
+}
+function sessName(s) {
+  const path = sessPath(s);
+  return path ? base(path) : s.agent_name;
+}
+// "Claude Code · since 03:01 · ~/work": several sessions often share a folder.
+function sessSub(s) {
+  const path = sessPath(s);
+  const since = `since ${timeLabel(s.started, Date.now() / 1000 - s.started > 86400)}`;
+  return path ? `${s.agent_name} · ${since} · ${whereOf(path)}` : `${s.agent_name} · ${since} · PID ${s.pid}`;
+}
+function sessTitle(s) {
+  const path = sessPath(s);
+  return [
+    `${s.agent_name} · ${s.program} · PID ${s.pid}`,
+    path ? `${disp(path)}${s.cwd_basis === "children" ? " (where its processes work)" : ""}` : "No working folder",
+    `Started ${timeLabel(s.started)} · ${s.alive ? "running" : `ended ${ago(s.last_seen)}`} · ${count(s.processes)} ${s.processes === 1 ? "process" : "processes"}`,
+    `Written ${bytes(s.written)} in the window, ${bytes(s.written_total)} since it started`,
+    `${SURE[s.certainty]} · ${s.basis}`,
+  ].join("\n");
+}
+function sessionWriter(s, most) {
+  const row = el("button", "writer");
+  row.type = "button";
+  const mid = el("div", "who-col");
+  const meter = el("span", "meter");
+  const fill = el("b");
+  fill.style.width = `${(100 * s.written) / most}%`;
+  meter.append(fill);
+  mid.append(el("span", "name", sessName(s)), meter);
+  row.append(agentChip(s), mid, el("span", "size", bytes(s.written)));
+  row.title = sessTitle(s);
+  row.onclick = () => go("agent");
+  return row;
+}
+function writeBars(s, data) {
+  const host = el("span", "sess-bars");
+  const top = Math.max(1, ...s.spark);
+  s.spark.forEach((v, i) => {
+    const bar = el("i", v ? "" : "z");
+    bar.style.height = `${v ? 3 + (v / top) * 15 : 2}px`;
+    bar.title = `${timeLabel(data.since + i * data.spark_step)} · ${v ? bytes(v) : "nothing sampled"}`;
+    host.append(bar);
+  });
+  host.style.setProperty("--hue", agentHue(s.agent));
+  host.setAttribute("role", "img");
+  host.setAttribute("aria-label", `Written over the window, peak ${bytes(top)} per ${Math.round(data.spark_step / 60)} min`);
+  return host;
+}
+function growthCell(s) {
+  const g = s.cwd_growth;
+  const cell = el("span", "sess-growth sure-amount");
+  if (!g || g.delta === null || g.delta === undefined) {
+    cell.append(el("span", "flat", "—"));
+    cell.title = g?.basis || "No working folder";
+    return cell;
+  }
+  const flat = Math.abs(g.delta) < 2 ** 20;
+  cell.append(sure(g), el("span", flat ? "flat" : g.delta > 0 ? "up" : "down", flat ? "≈ 0" : bytesShort(g.delta, true)));
+  const top = g.top.map((t) => `${disp(t.path)} ${bytes(t.delta, true)}`);
+  const lines = [`${disp(g.path)} ${bytes(g.delta, true)} since the session started (${timeLabel(g.since)})`, ...top];
+  // Another session works in, inside or around this folder: the change is not this one's alone.
+  if (g.shared) {
+    cell.classList.add("shared");
+    const n = g.shared_with.length;
+    lines.push(`Shared with ${n} other session${n === 1 ? "" : "s"} working in or around this folder`);
+  }
+  cell.title = [...lines, g.basis].join("\n");
+  return cell;
+}
+function sessRow(s, most, data) {
+  const path = sessPath(s);
+  const row = el("button", `sess${s.depth ? " nested" : ""}${s.alive ? "" : " ended"}`);
+  row.type = "button";
+  if (s.depth) row.style.setProperty("--depth", Math.min(s.depth, 3));
+  const who = el("span", "who-col");
+  who.append(el("span", "name", sessName(s)), el("span", "sub", sessSub(s)));
+  const meter = el("span", "meter");
+  const fill = el("b");
+  fill.style.width = `${s.written ? Math.max(1.5, (100 * s.written) / most) : 0}%`;
+  fill.style.background = agentHue(s.agent);
+  meter.append(fill);
+  const dot = el("i", `alive ${s.alive ? "on" : ""}`);
+  dot.setAttribute("role", "img");
+  dot.setAttribute("aria-label", s.alive ? "Running" : "Ended");
+  row.append(agentChip(s), who, meter, el("span", `size${s.written ? "" : " none"}`, s.written ? bytes(s.written) : "—"), growthCell(s), writeBars(s, data), dot);
+  row.title = sessTitle(s);
+  // A recorded folder opens in Space.
+  if (path && s.cwd_growth?.delta !== null && s.cwd_growth?.delta !== undefined) row.onclick = () => reveal(path);
+  else row.classList.add("static");
+  return row;
+}
+// Nested sessions right after the listed session they run in.
+function sessOrder(list) {
+  const kids = new Map();
+  for (const s of list) if (s.parent_listed) kids.set(s.parent, [...(kids.get(s.parent) || []), s]);
+  const out = [];
+  const seen = new Set();
+  const visit = (s, depth) => {
+    if (seen.has(s.id)) return;
+    seen.add(s.id);
+    out.push({ ...s, depth });
+    for (const k of kids.get(s.id) || []) visit(k, depth + 1);
+  };
+  for (const s of list) if (!s.parent_listed) visit(s, 0);
+  for (const s of list) visit(s, 0); // parents that point at each other
+  return out;
+}
+// What agents wrote against every visible process, one segment per agent.
+// The bar compares like with like: the agents' and every process's writes in
+// the same samples. The legend counts as the rows do.
+function sessShare(data) {
+  const host = $("sess-share");
+  const all = data.totals.all_written;
+  const agents = data.totals.sampled;
+  const sampled = data.totals.sampled_by_agent || {};
+  const by = Object.entries(data.totals.by_agent || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  host.hidden = !all || !by.length;
+  if (host.hidden) return host.replaceChildren();
+  const bar = el("div", "share-bar");
+  const legend = el("div", "share-legend");
+  legend.title = "Written in the period, as the rows below count it: with what a session had written before Diskline first saw it";
+  const names = Object.fromEntries(data.sessions.map((s) => [s.agent, s.agent_name]));
+  for (const [agent, v] of by) {
+    const part = sampled[agent] || 0;
+    if (part > 0) {
+      const seg = el("i");
+      seg.style.width = `${(100 * part) / all}%`;
+      seg.style.background = agentHue(agent);
+      seg.title = `${names[agent] || agent} · ${bytes(part)} in these samples`;
+      bar.append(seg);
+    }
+    const item = el("span", "who");
+    const sw = el("i", "sw");
+    sw.style.background = agentHue(agent);
+    item.append(sw, el("span", null, names[agent] || agent), el("b", null, bytes(v)));
+    legend.append(item);
+  }
+  const n = data.samples;
+  const since = timeLabel(data.sampled_since, Date.now() / 1000 - data.sampled_since > 86400);
+  const coverage = `in ${n} sample${n === 1 ? "" : "s"} since ${since}`;
+  bar.title = `Other processes · ${bytes(Math.max(0, all - agents))} ${coverage}`;
+  bar.setAttribute("role", "img");
+  bar.setAttribute("aria-label", `Agents wrote ${bytes(agents)} of ${bytes(all)} ${coverage}`);
+  const pct = el("span", "share-pct");
+  pct.append(document.createTextNode(`${Math.round((100 * agents) / all)}%`), el("small", null, `of writes ${coverage}`));
+  pct.title = `Agents wrote ${bytes(agents)} of the ${bytes(all)} your processes wrote ${coverage}`;
+  host.replaceChildren(pct, bar, legend);
+  return host;
+}
+async function agentSessions() {
+  const data = await latest("sessions", `/api/sessions?window=${state.sessWindow}`);
+  if (!data) return;
+  const ended = data.totals.sessions - data.totals.alive;
+  $("sess-count").textContent = data.totals.sessions ? `${data.totals.alive} running${ended ? ` · ${ended} ended` : ""}` : "";
+  $("sess-count").title = data.names;
+  sessShare(data);
+  const list = sessOrder(data.sessions);
+  const most = Math.max(1, ...list.map((s) => s.written));
+  $("sess-head").hidden = !list.length;
+  $("sess-head").title = data.basis;
+  $("sessions").replaceChildren(
+    ...(list.length ? list.map((s) => sessRow(s, most, data)) : [empty(data.samples ? "No coding agent seen in this period" : "Waiting for the next process sample")]),
+  );
 }
 // Largest step of a change, for diverging bars: moves and replacements by what moved.
 function changeWeight(x) {
@@ -1083,6 +1280,199 @@ function needs() {
   if (unread && unread.fda === "off" && state.platform !== "linux")
     rows.push(needRow("warn", "Full Disk Access is off", `${counted(unread.count, "folder")} can't be read`, "", () => fdaDialog().catch((e) => notice(e.message))));
   host.replaceChildren(...(rows.length ? rows : [empty("Nothing needs you")]));
+}
+
+/* ---------- builds ---------- */
+// Commands run with `diskline run`: free space during each run with its
+// low-water mark, and the headroom check for one label: free space now
+// against the predicted need (peak × 1.15) and the alert reserve.
+const VERDICT = { go: "Go", tight: "Tight", unknown: "No runs yet" };
+async function builds() {
+  const query = state.buildLabel ? `?label=${encodeURIComponent(state.buildLabel)}` : "";
+  const data = await latest("runs", `/api/runs${query}`);
+  if (!data) return;
+  const row = $("builds");
+  row.hidden = !data.labels.length;
+  if (row.hidden) return;
+  $("builds-note").textContent = `free space every ${data.interval} s`;
+  const runs = data.runs.slice(0, 5);
+  // One depth scale for every curve, so a small dip looks small.
+  const depth = Math.max(64 * 2 ** 20, ...runs.map((r) => r.peak_need || 0));
+  $("run-list").replaceChildren(...runs.map((r) => runRow(r, depth)));
+  labelPicker(data.labels, data.check?.label);
+  headroomGauge(data.check);
+}
+function chooseBuild(label) {
+  state.buildLabel = label;
+  builds().catch((e) => notice(e.message));
+}
+function labelPicker(labels, chosen) {
+  const pick = $("headroom-label");
+  pick.replaceChildren(
+    ...labels.map((l) => {
+      const option = el("option", null, l.label);
+      option.value = l.label;
+      option.selected = l.label === chosen;
+      return option;
+    }),
+  );
+  pick.onchange = () => chooseBuild(pick.value);
+}
+function duration(seconds) {
+  if (seconds === null || seconds === undefined) return "";
+  const s = Math.round(seconds);
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  return `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
+}
+function runMark(r) {
+  const kind = r.state === "running" ? "live" : r.state === "lost" ? "unknown" : r.exit_code === 0 ? "ok" : "bad";
+  const mark = el("span", `run-mark ${kind}`, { ok: "✓", bad: "!", unknown: "?", live: "" }[kind]);
+  mark.setAttribute("aria-hidden", "true");
+  return mark;
+}
+function runSub(r) {
+  const parts = [ago(r.started)];
+  if (r.state === "running") parts.push("running");
+  else if (r.state === "lost") parts.push("not recorded");
+  else parts.push(duration(r.seconds), r.signal ? `signal ${r.signal}` : `exit ${r.exit_code}`);
+  return parts.join(" · ");
+}
+// Free space below the run's start, on the shared depth scale: the line is
+// the series, the dot and dashed line its lowest point.
+function runCurve(r, depth) {
+  const W = 200,
+    H = 34,
+    top = 4,
+    h = H - top - 4;
+  // Stretched to its column; strokes keep their width and the dot (a
+  // zero-length line with round caps) stays round.
+  const s = svg("svg", { class: "run-curve", viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", "aria-hidden": "true" });
+  const pts = r.series || [];
+  if (pts.length < 2 || r.free_start === null) return s;
+  const end = Math.max(pts.at(-1)[0], 0.001);
+  const x = (t) => 1 + ((W - 2) * t) / end;
+  const y = (free) => top + (h * Math.min(1, Math.max(-0.1, (r.free_start - free) / depth)));
+  const line = pts.map(([t, f], i) => `${i ? "L" : "M"}${x(t).toFixed(1)},${y(f).toFixed(1)}`).join("");
+  s.append(svg("path", { class: "base", d: `M0,${top}H${W}` }));
+  s.append(svg("path", { class: "fill", d: `${line}L${x(end).toFixed(1)},${top}L${x(0).toFixed(1)},${top}Z` }));
+  s.append(svg("path", { class: "line", d: line }));
+  if (r.peak_need > 0) {
+    const ly = y(r.free_low);
+    s.append(svg("path", { class: "low", d: `M0,${ly.toFixed(1)}H${W}` }));
+    s.append(svg("path", { class: "dot", d: `M${x(r.low_at).toFixed(1)},${ly.toFixed(1)}h0` }));
+  }
+  return s;
+}
+function runRow(r, depth) {
+  const row = el("button", "run");
+  row.type = "button";
+  const who = el("span", "run-who");
+  const sub = el("span", "sub", runSub(r));
+  if (r.overlaps?.length) {
+    const tag = el("span", "run-tag", "overlap");
+    tag.title = "Another recorded run ran at the same time: an upper bound";
+    sub.append(" ", tag);
+  }
+  who.append(el("span", "name", r.label), sub);
+  const amount = el("span", "run-amt");
+  amount.append(el("b", null, r.peak_need === null ? "—" : bytes(r.peak_need)), el("span", null, "peak"));
+  row.append(runMark(r), who, runCurve(r, depth), amount);
+  row.title = [r.command, r.cwd, r.free_low !== null ? `Lowest ${bytes(r.free_low)} free after ${duration(r.low_at)} · net ${bytes(r.net, true)}` : "", r.basis]
+    .filter(Boolean)
+    .join("\n");
+  row.onclick = () => chooseBuild(r.label);
+  return row;
+}
+// Free space now as a bar: the reserve hatched at its start, the predicted
+// need taken from its end, and what would be missing past it.
+function headroomGauge(c) {
+  const host = $("headroom");
+  if (!c) {
+    host.replaceChildren(empty("No runs yet"));
+    return;
+  }
+  const head = el("div", "hr-head");
+  const title = c.verdict === "free_first" ? `Free ${bytes(c.to_free)} first` : VERDICT[c.verdict];
+  head.append(el("span", `hr-verdict ${c.verdict}`, title));
+  // ≥ when a run nearly filled the disk: it may have needed more than it got.
+  if (c.need_bytes !== null) head.append(el("span", "hr-need", `needs ${c.lower_bound ? "≥" : "≈"} ${bytes(c.need_bytes)}`));
+  // What its peak would leave: the number the verdict rests on.
+  const left =
+    c.free_after === null
+      ? `${bytes(c.free)} free now`
+      : c.free_after < 0
+        ? `${bytes(c.short_by)} short at its peak`
+        : `${bytes(c.free_after)} left at its peak${c.verdict === "tight" ? `, under the ${bytes(c.reserve)} reserve` : ""}`;
+  // The working folder's volume is the tighter one: say which (text node, not markup).
+  const where = c.on_working_volume ? ` on ${c.volume}` : "";
+  const free = Math.max(0, c.free),
+    need = c.need_bytes || 0;
+  const scale = Math.max(free, need, 1);
+  const pct = (v) => `${(100 * Math.max(0, v)) / scale}%`;
+  const bar = el("div", "hr-bar");
+  bar.setAttribute("role", "img");
+  bar.setAttribute("aria-label", `${bytes(free)} free, needs ${bytes(need)}, reserve ${bytes(c.reserve)}`);
+  const part = (cls, left, width) => {
+    const p = el("i", cls);
+    p.style.left = pct(left);
+    p.style.width = pct(width);
+    return p;
+  };
+  bar.append(part("hr-free", 0, free), part("hr-res", 0, Math.min(c.reserve, scale)));
+  if (need) {
+    // Anchored at the end of free space, so a small need still shows there.
+    const take = part(`hr-take ${c.verdict}`, 0, Math.min(need, free));
+    take.style.left = "auto";
+    take.style.right = `${100 - (100 * free) / scale}%`;
+    bar.append(take);
+  }
+  if (need > free) bar.append(part("hr-short", free, need - free));
+  const keys = el("div", "hr-keys");
+  for (const [cls, text, value] of [
+    ["hr-free", "Free", free],
+    [`hr-take ${c.verdict}`, "Need", c.need_bytes],
+    ["hr-res", "Reserve", c.reserve],
+  ]) {
+    const key = el("span", "hr-key");
+    key.append(el("i", cls), document.createTextNode(text), el("b", null, bytes(value)));
+    keys.append(key);
+  }
+  const parts = [head, el("div", "hr-left", left + where), bar, keys];
+  if (c.peaks.length) parts.push(peakBars(c));
+  if (c.targets?.length) parts.push(el("div", "hr-caption", "Largest cleanup targets"));
+  for (const t of c.targets || []) {
+    const row = mini(t.name, t.path || "", el("span", "size", bytes(t.recorded_bytes)), () => (location.hash = "#rules"));
+    row.classList.add("hr-target");
+    parts.push(row);
+  }
+  host.replaceChildren(...parts);
+}
+// The last runs' peaks, oldest first, against the predicted need (dashed).
+function peakBars(c) {
+  const wrap = el("div", "hr-peaks");
+  const peaks = [...c.peaks].reverse();
+  const top = Math.max(c.need_bytes || 0, ...peaks, 1);
+  const s = svg("svg", { viewBox: "0 0 100 30", preserveAspectRatio: "none", "aria-hidden": "true" });
+  const slots = Math.max(peaks.length, 10),
+    w = 100 / slots;
+  peaks.forEach((p, i) => {
+    const h = Math.max(1, (28 * p) / top);
+    const at = slots - peaks.length + i;
+    s.append(svg("rect", { x: (at * w + w * 0.18).toFixed(2), y: (30 - h).toFixed(2), width: (w * 0.64).toFixed(2), height: h.toFixed(2) }));
+  });
+  if (c.need_bytes) {
+    const ny = (30 - (28 * c.need_bytes) / top).toFixed(2);
+    s.append(svg("path", { class: "need-line", d: `M0,${ny}H100` }));
+  }
+  const dots = { none: 0, low: 1, medium: 2, high: 3 }[c.confidence] ?? 0;
+  const caption = el("div", "hr-caption");
+  const sure = el("span", "hr-dots");
+  sure.title = `Confidence: ${c.confidence}`;
+  for (let i = 0; i < 3; i++) sure.append(el("i", i < dots ? "on" : ""));
+  caption.append(sure, el("span", null, c.basis));
+  wrap.append(s, caption);
+  return wrap;
 }
 
 /* ---------- space ---------- */
@@ -1985,8 +2375,8 @@ $("tray-clear").onclick = () => {
 };
 $("tray-trash").onclick = () => work($("tray-trash"), () => confirmTrash([...state.picked.keys()]));
 let trashToken = null;
-async function confirmTrash(paths) {
-  const plan = await api("/api/trash/preview", { paths });
+async function confirmTrash(paths, keep, expected) {
+  const plan = await api("/api/trash/preview", keep ? { paths, keep, expected } : { paths });
   trashToken = plan.token;
   const ok = plan.items.filter((i) => i.ok);
   // Recorded size, or the size measured now for items the scanner has not recorded.
@@ -2035,7 +2425,9 @@ $("trash-go").onclick = () =>
     const skipped = done.results.filter((r) => r.status !== "trashed");
     notice(`Moved ${counted(done.trashed, "item")} to the Trash${skipped.length ? `. ${counted(skipped.length, "item")} skipped: ${skipped[0].reason}` : ""}`);
     tray();
+    if (state.view === "agent") agentClaims().catch(() => {});
     for (const delay of [2500, 9000]) setTimeout(() => state.view === "space" && space().catch(() => {}), delay);
+    if (state.view === "rules") dups().catch(() => {});
   });
 
 /* ---------- detail drawer ---------- */
@@ -3068,6 +3460,7 @@ function ruleRow(rule, most) {
       name.append(note);
     }
   }
+  // Hover actions float over the Next column, so they take no width from the name.
   const acts = el("span", "rrow-acts");
   if (rule.enabled) {
     const run = iconButton("play", busy ? "Running…" : runTitle(rule), () => runRule(rule));
@@ -3171,7 +3564,11 @@ function rulePanel(rule) {
     focusRule(rule.id);
   };
   head.append(ruleStatus(kind), el("span", `rp-kind ${kind}`, fail ? `Failing · ${counted(fail.runs, "run")} in a row` : RULE_STATE[kind]), close);
-  const body = [head, el("h2", null, rule.name), el("div", "rp-where", ruleWhere(rule, scope))];
+  // What the rule does: a narrow list leaves it out of the row.
+  const what = ruleWhat(rule, scope);
+  const body = [head, el("h2", null, rule.name)];
+  if (what && what !== rule.name) body.push(el("div", "rp-what", what));
+  body.push(el("div", "rp-where", ruleWhere(rule, scope)));
   if (fail) {
     const box = el("div", "rp-error");
     box.append(el("b", null, shortReason(fail.reason)), el("small", null, fail.reason));
@@ -3222,6 +3619,8 @@ const RULE_WHAT = {
   pnpm_store: "Deletes packages no project uses",
   unavailable_simulators: "Deletes simulators that can no longer boot",
   stale_node_modules: "Deletes node_modules of projects idle {d} d",
+  build_outputs: "Deletes build outputs of projects idle {d} d",
+  build_outputs_review: "Deletes build folders and envs of projects idle {d} d",
   xcode_derived_data: "Deletes project data untouched for {d} d",
   xcode_device_support: "Deletes device symbols older than {d} d",
   gradle_wrapper: "Deletes Gradle versions unused for {d} d",
@@ -3350,7 +3749,7 @@ function ruleLast(rule) {
 }
 function ruleCols(cols) {
   const head = el("div", "rcols");
-  head.append(el("span"), el("span"), el("span"), ...cols.map((c) => el("span", null, c)));
+  head.append(el("span"), el("span"), ...cols.map((c) => el("span", null, c)));
   return head;
 }
 // A group's quiet rules folded into one row: their names, and their next runs on one strip.
@@ -3362,7 +3761,7 @@ function foldRow(key, text, list, open, next) {
   name.append(el("b", null, text));
   const chips = el("span", "rfold-chips");
   for (const r of list) chips.append(el("span", "chip flat", r.name));
-  row.append(el("span", "rfold-mark", open ? "−" : "+"), name, el("span"), chips, next ? nextStrip(list) : el("span"));
+  row.append(el("span", "rfold-mark", open ? "−" : "+"), name, chips, next ? nextStrip(list) : el("span"));
   row.onclick = () => {
     ruleView[key] = !open;
     drawRules();
@@ -3507,6 +3906,7 @@ async function rules() {
       : [empty("No history yet")]),
   );
   $("audit").prepend(...cameBack(rulesData.came_back || []));
+  dups().catch(() => {});
 }
 // ⌘K: run an enabled rule (the same path as its Run button) or preview an off one.
 // The rules load once at start so the palette has them before Cleanup is opened.
@@ -3529,6 +3929,287 @@ function rulesSoon() {
   );
 });
 rulesSoon();
+/* ---------- duplicates ---------- */
+// Copies of large files. Each bar is what the extra copies take: solid is
+// what removing them frees, lighter is shared with clones (or held by a
+// snapshot), striped is copies that stay: only loose files in your own
+// folders are offered.
+const dupView = { under: "~", open: new Set(), allCopies: new Set(), all: false, timer: null, data: null };
+const DUP_KINDS = { cloned: "Cloned", partial: "Partly cloned", unknown: "Not measured" };
+// The parts of a group's (or all groups') bar.
+function dupParts(g) {
+  const held = g.inside_bytes || 0;
+  const frees = Math.max(0, g.frees || 0);
+  const removable = g.allocated ?? Math.max(0, (g.duplicate_bytes || 0) - held);
+  return { frees, shared: Math.max(0, removable - frees), held };
+}
+function dupBar(parts, width, cls) {
+  const bar = el("span", cls ? `dup-bar ${cls}` : "dup-bar"),
+    fill = el("i");
+  fill.style.width = `${Math.max(1, width)}%`;
+  const whole = parts.frees + parts.shared + parts.held || 1;
+  const pct = (n) => `${(100 * n) / whole}%`;
+  if (parts.shared > 0.01 * whole) {
+    const kept = el("b", "kept");
+    kept.style.left = pct(parts.frees);
+    kept.style.right = pct(parts.held);
+    fill.append(kept);
+  }
+  if (parts.held > 0) {
+    const held = el("b", "held");
+    held.style.left = pct(parts.frees + parts.shared);
+    fill.append(held);
+  }
+  bar.append(fill);
+  return bar;
+}
+// Why nothing is offered: what the kept copy is part of, else the first one held.
+function dupKeptLabel(g) {
+  const part = g.entries.find((e) => e.inside);
+  return part ? part.inside.label : "Kept";
+}
+const DUP_ROWS = 12;
+async function dups() {
+  const data = await api(`/api/duplicates?under=${encodeURIComponent(dupView.under)}`);
+  dupView.data = data;
+  drawDups(data);
+  clearTimeout(dupView.timer);
+  if (data.running) dupView.timer = setTimeout(() => state.view === "rules" && dups().catch(() => {}), 1500);
+}
+for (const b of $("dups-scope").querySelectorAll("button"))
+  b.onclick = () =>
+    work(b, async () => {
+      dupView.under = b.dataset.under;
+      dupView.open.clear();
+      dupView.allCopies.clear();
+      dupView.all = false;
+      pressed("dups-scope", "under", dupView.under);
+      await dups();
+    });
+$("dups-find").onclick = () =>
+  work(null, async () => {
+    if (dupView.data?.running) return;
+    await api("/api/duplicates/run", { under: dupView.under });
+    await dups();
+  });
+function dupRing(fraction) {
+  const r = 6,
+    c = 2 * Math.PI * r;
+  const ring = svg("svg", { viewBox: "0 0 16 16", class: "dup-ring", "aria-hidden": "true" });
+  ring.append(svg("circle", { cx: 8, cy: 8, r, class: "track" }), svg("circle", { cx: 8, cy: 8, r, class: "done", "stroke-dasharray": `${c * fraction} ${c}`, transform: "rotate(-90 8 8)" }));
+  return ring;
+}
+function copies(n) {
+  return `${count(n)} ${n === 1 ? "copy" : "copies"}`;
+}
+// Where the copies are: the shared folder once, then what differs.
+function dupWhere(entries) {
+  const dirs = [...new Set(entries.map((e) => dirOf(e.path)))];
+  if (dirs.length === 1) return dirs[0];
+  const parts = dirs.map((d) => d.split("/"));
+  let same = 0;
+  while (parts.every((p) => p[same] !== undefined && p[same] === parts[0][same])) same++;
+  // One copy in the shared folder itself: name that folder in each tail.
+  if (same && parts.some((p) => p.length === same)) same--;
+  const head = parts[0].slice(0, same);
+  const lead = head.length > 3 ? ["…", ...head.slice(-2)] : head;
+  const tails = parts.map((p) => p.slice(same).join("/"));
+  const listed = tails.slice(0, 2).join(", ") + (tails.length > 2 ? `, +${tails.length - 2}` : "");
+  return same ? `${lead.join("/")}/{${listed}}` : listed;
+}
+function dupRow(g, top) {
+  const key = g.keeper.path;
+  const open = dupView.open.has(key);
+  const row = el("div", `dup-row${open ? " open" : ""}`);
+  const head = el("button", "dup-head");
+  head.type = "button";
+  head.setAttribute("aria-expanded", String(open));
+  const name = el("span", "dup-name");
+  name.append(el("span", "name", g.name), el("span", "sub", dupWhere(g.entries)));
+  name.title = g.entries.map((e) => e.path).join("\n");
+  const parts = dupParts(g);
+  const bar = dupBar(parts, (100 * (parts.frees + parts.shared + parts.held)) / top);
+  const told = [`${bytes(g.duplicate_bytes)} in ${copies(g.copies - 1)}`, `frees ${bytes(g.frees)}`];
+  if (parts.shared) told.push(`${bytes(parts.shared)} shared with clones${g.snapshots ? " or held by snapshots" : ""}`);
+  if (parts.held) told.push(`${bytes(parts.held)} kept: not loose files in your folders`);
+  bar.title = told.join(" · ");
+  const frees = el("span", "dup-frees");
+  if (g.frees === null) frees.append(el("span", "rq", "—"));
+  else if (g.kind === "kept") frees.append(el("b", "none", "—"));
+  else frees.append(el("b", g.frees < 2 ** 20 ? "none" : "", g.frees < 2 ** 20 ? "≈ 0" : bytes(g.frees)));
+  const kind = el("span", "dup-kind");
+  if (g.kind === "kept") {
+    const part = el("span", "chip inside", dupKeptLabel(g));
+    part.title = [...new Set(g.entries.filter((e) => e.inside).map((e) => e.inside.label))].join(" · ");
+    kind.append(part);
+  } else if (DUP_KINDS[g.kind]) kind.append(el("span", `chip ${g.kind}`, DUP_KINDS[g.kind]));
+  head.append(el("span", "dup-n", `${g.copies}×`), name, bar, frees, kind, sure(g));
+  head.onclick = () => {
+    if (open) dupView.open.delete(key);
+    else dupView.open.add(key);
+    drawDups(dupView.data);
+  };
+  row.append(head);
+  if (open) row.append(dupCopies(g));
+  return row;
+}
+const SHARING = { full: ["Clone", "Shares every block with the other copies in its stream"], partial: ["Partly shared", "Shares some blocks, such as a clone edited later"] };
+// What sets each copy apart: the path less the folders all copies share at
+// its start and the parts they share at its end.
+function dupApart(paths) {
+  const parts = paths.map((p) => p.split("/"));
+  const short = Math.min(...parts.map((p) => p.length));
+  let head = 0,
+    tail = 0;
+  while (head < short - 1 && parts.every((p) => p[head] === parts[0][head])) head++;
+  while (tail < short - head - 1 && parts.every((p) => p[p.length - 1 - tail] === parts[0][parts[0].length - 1 - tail])) tail++;
+  return parts.map((p) => {
+    const mid = p.slice(head, p.length - tail).join("/");
+    return (head > 1 ? "…/" : p.slice(0, head).map((x) => x + "/").join("")) + mid + (tail ? "/…" : "");
+  });
+}
+const DUP_COPIES = 12;
+function dupCopies(g) {
+  const box = el("div", "dup-copies");
+  const apart = dupApart(g.entries.map((e) => e.path));
+  const all = dupView.allCopies.has(g.keeper.path);
+  // Copies on one data stream share a number, so pairs read at a glance.
+  const onStream = {};
+  for (const e of g.entries) onStream[e.stream] = (onStream[e.stream] || 0) + 1;
+  const paired = Object.values(onStream).some((n) => n > 1) && Object.keys(onStream).length > 1;
+  g.entries.forEach((e, i) => {
+    if (i >= DUP_COPIES && !all) return;
+    const line = el("div", `dup-copy${e.keeper ? " keep" : ""}`);
+    const removable = e.removable ?? !e.keeper;
+    const mark = e.keeper ? el("span", "chip keep", "Keep") : el("span", removable ? "dup-dot" : "dup-dot held");
+    mark.title = e.keeper ? g.keeper.reason : removable ? "Can go" : "Stays: not a loose file in your folders";
+    // Long paths lose their start, not the part that tells copies apart.
+    const where = el("span", "dup-path");
+    where.append(el("bdi", null, apart[i]));
+    where.title = [e.path, ...e.links.map((l) => `Hard link: ${l}`)].join("\n");
+    const facts = el("span", "dup-facts");
+    if (e.inside) {
+      const part = el("span", "chip flat inside", e.inside.label);
+      part.title = `${e.inside.hint}\n${e.inside.root}`;
+      facts.append(part);
+    }
+    const share = SHARING[e.sharing];
+    if (share) {
+      const chipEl = el("span", "chip flat", paired && onStream[e.stream] > 1 ? `${share[0]} ${e.stream}` : share[0]);
+      chipEl.title = share[1] + (e.clones_elsewhere ? ` · ${copies(e.clones_elsewhere)} elsewhere` : "");
+      facts.append(chipEl);
+    }
+    if (e.links.length) facts.append(el("span", "chip flat", `+${e.links.length} link${e.links.length > 1 ? "s" : ""}`));
+    if (e.label) facts.append(el("span", "dup-label", e.label));
+    facts.append(el("time", null, timeLabel(e.modified)));
+    line.append(mark, where, facts);
+    box.append(line);
+  });
+  if (g.entries.length > DUP_COPIES && !all) {
+    const more = el("button", "ghost pill dup-all", `Show all ${count(g.entries.length)}`);
+    more.type = "button";
+    more.onclick = () => {
+      dupView.allCopies.add(g.keeper.path);
+      drawDups(dupView.data);
+    };
+    box.append(more);
+  }
+  const act = el("div", "dup-act");
+  act.append(el("span", "hint", `Keep · ${g.keeper.reason}`), el("span", "grow-space"));
+  // extras are the names one Trash preview takes (hard links included);
+  // move counts the distinct copies among them, offered all that may go.
+  const part = g.entries.find((e) => !e.keeper && e.inside) || g.entries.find((e) => e.inside);
+  const move = g.move ?? g.extras.length,
+    offered = g.offered ?? move;
+  if (g.kind === "kept") act.append(el("span", "hint", part ? part.inside.hint : "None can go on its own"));
+  else if (g.kind === "cloned") act.append(el("span", "hint", "Clones · frees ≈ 0"));
+  else if (g.extras.length) {
+    const label = move < offered ? `Move ${count(move)} of ${copies(offered)} to Trash` : `Move ${copies(move)} to Trash`;
+    const go = el("button", "ghost pill risky", label);
+    go.type = "button";
+    go.title = move < offered ? "Frees counts these; the rest can go in a next move" : "The Trash preview shows what moving these frees";
+    // Nothing moves if the copy kept is gone or changed by then.
+    go.onclick = () => work(go, () => confirmTrash(g.extras, [g.keeper.path], g.expected));
+    act.append(go);
+  } else act.append(el("span", "hint", "None can go"));
+  box.append(act);
+  return box;
+}
+function drawDups(data) {
+  const run = data.running,
+    result = data.result,
+    find = $("dups-find");
+  if (run) {
+    const p = run.progress || {};
+    find.replaceChildren(dupRing(p.fraction || 0), el("span", null, `${Math.round((p.fraction || 0) * 100)}%`));
+    find.title = `Reading ${run.under} · ${bytes(p.bytes_hashed || 0)}, at most ${bytes(p.budget_bytes)}`;
+    find.classList.add("busy");
+  } else {
+    find.replaceChildren(el("span", null, result ? "Find again" : "Find"));
+    find.title = `Reads large files at low priority, at most ${data.budget_gib} GiB per search`;
+    find.classList.remove("busy");
+  }
+  const scoped = result && !["~", "/"].includes(result.under) ? `${result.under} · ` : "";
+  $("dups-when").textContent = result ? scoped + ago(result.searched_at) : "";
+  pressed("dups-scope", "under", dupView.under);
+  const host = $("dups");
+  if (!result) {
+    host.replaceChildren(empty(run ? "Reading…" : "Not searched yet"));
+    return;
+  }
+  const sum = result.summary,
+    groups = result.groups;
+  const hero = el("div", "dup-hero");
+  const lead = el("div", "br-lead"),
+    big = el("div", "br-big");
+  const [n, unit] = bytes(sum.frees).split(" ");
+  big.append(el("span", null, n), el("small", null, unit));
+  lead.append(el("span", "br-k", "Frees"), big);
+  const naive = el("div", "br-kv");
+  naive.append(el("b", null, bytes(sum.duplicate_bytes)), el("span", null, `in ${count(sum.copies - sum.groups)} extra copies`));
+  const total = el("div", "dup-total");
+  const parts = { frees: Math.max(0, sum.frees), shared: Math.max(0, sum.allocated - sum.frees), held: sum.inside_bytes || 0 };
+  const bar = dupBar(parts, 100, "wide");
+  const legend = el("div", "dup-legend");
+  legend.title = "Removing the extra copies frees the solid part. The lighter part stays on disk: clones and hard links share those blocks with the copy you keep, or a local snapshot holds them for now. Striped: copies kept. Only loose files in Desktop, Documents, Downloads, Movies, Music, Pictures or a folder you labelled Your own data are offered, outside hidden folders, packages, environments and repositories.";
+  const k = sum.kinds;
+  legend.append(el("span", "key frees", `Frees ${bytes(parts.frees)}`), el("span", "key kept", `Already shared ${bytes(parts.shared)}`));
+  if (parts.held) legend.append(el("span", "key held", `Kept ${bytes(parts.held)}`));
+  const tally = [`${count(k.duplicates)} real`, `${count(k.partial)} partly`, `${count(k.cloned)} cloned`];
+  if (k.kept) tally.push(`${count(k.kept)} kept`);
+  legend.append(el("span", "grow-space"), el("span", "hint", tally.join(" · ")));
+  total.append(bar, legend);
+  hero.append(lead, naive, total);
+  const list = el("div", "dup-list");
+  const shown = dupView.all ? groups : groups.slice(0, DUP_ROWS);
+  const top = Math.max(1, ...groups.map((g) => {
+    const p = dupParts(g);
+    return p.frees + p.shared + p.held;
+  }));
+  list.append(...shown.map((g) => dupRow(g, top)));
+  if (groups.length > shown.length) {
+    const more = el("button", "ghost pill dup-more", `Show all ${count(groups.length)}`);
+    more.type = "button";
+    more.onclick = () => {
+      dupView.all = true;
+      drawDups(dupView.data);
+    };
+    list.append(more);
+  }
+  const c = result.coverage;
+  const foot = el("div", "dup-foot hint");
+  const said = [`${counted(c.files_hashed, "file")} read · ${bytes(c.bytes_hashed)}`];
+  if (result.more) said.push(`${count(result.more)} smaller groups not shown`);
+  if (c.cached) said.push(`${count(c.cached)} from cache`);
+  if (c.clone_matched) said.push(`${count(c.clone_matched)} matched as clones`);
+  if (c.skipped.protected) said.push(`${count(c.skipped.protected)} in protected folders not read`);
+  if (c.skipped.changed) said.push(`${count(c.skipped.changed)} changed while read`);
+  if (result.stale) said.push(`${count(result.stale)} changed since`);
+  foot.append(el("span", null, said.join(" · ")));
+  if (result.partial) foot.append(el("span", "chip partial", `Budget reached · ${count(c.skipped.budget)} files left`));
+  foot.title = "Same size, then the first and last 64 KiB, then the whole file (BLAKE2b). Clones of one APFS data stream are read once.";
+  host.replaceChildren(...(groups.length ? [hero, list, foot] : [empty("No duplicates of 16 MiB or more"), foot]));
+}
 function button(title, cls, handler) {
   const b = el("button", cls, title);
   b.type = "button";
@@ -3805,7 +4486,15 @@ async function previewRule(id) {
   meta.append(el("span", "tag", scheduleText(r)), ...ruleConditions(r).map((c) => el("span", "tag", c)));
   area.append(meta);
   const list = el("div", "preview-files");
-  if (folders) {
+  if (folders && p.projects) {
+    if (p.projects.length) area.append(outputsPreview(p));
+    else list.append(el("div", null, p.scope_exists ? `No build outputs untouched for ${counted(r.days, "day")} right now` : "No recorded build outputs yet"));
+    for (const s of p.skipped) {
+      const line = el("div");
+      line.append(el("span", null, `Keep ${s.path}`), el("span", null, s.reason));
+      list.append(line);
+    }
+  } else if (folders) {
     for (const f of p.folders) {
       const line = el("div");
       line.append(el("span", null, f.path), el("span", null, `${bytes(f.bytes)} · ${f.reason}, since ${timeLabel(f.touched)}`));
@@ -3839,6 +4528,7 @@ async function previewRule(id) {
     }
     if (!p.files.length) list.append(el("div", null, p.scope_exists ? "No matching files right now" : "Folder does not exist yet"));
   }
+  list.hidden = !list.childElementCount;
   area.append(list);
   if (p.repository) area.append(el("p", "hint", "Folder is inside a git repository, so the rule will not run"));
   if (p.limited || p.unreadable) area.append(el("p", "hint", `Scan or size limit reached · ${counted(p.unreadable, "item")} unreadable`));
@@ -3850,6 +4540,51 @@ async function previewRule(id) {
   area.append(el("p", "danger-note", command ? `Once enabled, these commands run ${when}. The tool decides what to delete.` : folders ? `Once enabled, it runs ${when}; each run permanently deletes up to ${p.max_folders} folders that are untouched at that time.` : `Once enabled, it runs ${when}; each run permanently deletes the files that match at that time.`));
   $("enable").hidden = !!r.enabled || (command && !p.program);
   $("preview").showModal();
+}
+// Build outputs: one bar of both tiers, then each project with its outputs (tier,
+// size bar, days since anything in the project changed). Outputs of the other
+// tier are dimmed: the other build-outputs rule removes them, this one only lists them.
+const TIER_NAMES = { safe: "Safe", review: "Review" };
+function outputsPreview(p) {
+  const box = el("div", "bo");
+  const total = Object.values(p.tiers).reduce((n, t) => n + t.bytes, 0);
+  const bar = el("div", "bo-bar");
+  const legend = el("div", "bo-legend");
+  for (const [tier, t] of Object.entries(p.tiers)) {
+    const off = t.included ? "" : " off";
+    const part = el("i", tier + off);
+    part.style.flexGrow = total ? t.bytes / total : 0;
+    if (t.bytes) bar.append(part);
+    const key = el("span", `bo-key${off}`);
+    key.append(el("b", tier), el("span", null, TIER_NAMES[tier]), el("strong", null, bytes(t.bytes)), el("span", null, `· ${count(t.folders)}`));
+    key.title = t.included ? "This rule removes these" : "Listed only; the other build-outputs rule removes these";
+    legend.append(key);
+  }
+  if (total) box.append(bar);
+  box.append(legend);
+  const list = el("div", "bo-list");
+  const largest = Math.max(1, ...p.projects.flatMap((g) => g.folders.map((f) => f.bytes)));
+  const now = Date.now() / 1000;
+  for (const g of p.projects) {
+    const head = el("div", "bo-proj");
+    const age = el("span", "bo-age", `${Math.floor((now - g.touched) / 86400)} d`);
+    age.title = `Last change in the project ${timeLabel(g.touched)}`;
+    head.append(el("span", "bo-path", g.path), ...g.types.map((t) => el("span", "tag", t)), age);
+    head.firstChild.title = g.path;
+    list.append(head);
+    for (const f of g.folders) {
+      const row = el("div", `bo-row${f.included ? "" : " off"}`);
+      const meter = el("span", "bo-meter");
+      const fill = el("i", f.tier);
+      fill.style.width = `${Math.max(2, (100 * f.bytes) / largest)}%`;
+      meter.append(fill);
+      row.append(el("span", "bo-name", f.name), el("span", `bo-tier ${f.tier}`, TIER_NAMES[f.tier]), meter, el("span", "bo-size", bytes(f.bytes)));
+      row.title = `${f.path} · ${f.included ? "removed by this rule" : "listed only"}`;
+      list.append(row);
+    }
+  }
+  box.append(list);
+  return box;
 }
 $("enable").onclick = () =>
   work($("enable"), async () => {
@@ -4055,6 +4790,7 @@ const TOOLS = [
   ["active_folders", "Active folders in the last hour"],
   ["hidden_space", "Space the folder scan cannot see"],
   ["top_writers", "Processes ranked by bytes written"],
+  ["agent_sessions", "Coding-agent sessions by bytes written"],
   ["cleanup_rules", "Cleanup rules and available scopes"],
   ["cleanup_targets", "Cleanup targets on this Mac"],
   ["preview_cleanup", "Preview a rule's candidates"],
@@ -4077,6 +4813,10 @@ const TOOLS = [
   ["unlabeled_folders", "Largest folders without a label"],
   ["set_folder_label", "Label a folder", true],
   ["remove_folder_label", "Remove an agent's label", true],
+  ["list_claims", "Folders agents claimed, and which can go"],
+  ["claim_path", "Claim a folder for a task", true],
+  ["renew_claim", "Extend a claim", true],
+  ["release_claim", "End a claim: done or keep", true],
 ];
 const MAC_TOOLS = new Set(["set_protected_access", "full_disk_access"]);
 async function agentLabels() {
@@ -4114,12 +4854,120 @@ function agentChange(c) {
   row.append(el("time", null, ago(c.ts)), where, tag, el("span", "what", what), undo);
   return row;
 }
+/* ---------- path claims ---------- */
+// Folders agents claimed for a task (claim_path): state, time left on the
+// lease, size and holder. Purpose, client and process names come from agents
+// and programs: text nodes and titles only, never HTML.
+const CLAIM_STATES = {
+  active: ["Active", "The lease runs"],
+  expiring: ["Expiring", "Last tenth of the lease"],
+  expired: ["Expired", "The lease ended"],
+  released: ["Released", "Released as done"],
+  reclaimable: ["Reclaimable", "Every check passed. Review it in the Trash preview."],
+  blocked: ["Blocked", "Ended, but a check fails"],
+  kept: ["Kept", "Released to keep; the folder stays"],
+  reclaimed: ["Reclaimed", "Moved to the Trash"],
+  gone: ["Gone", "The folder is gone"],
+};
+const CLAIM_ORDER = ["reclaimable", "blocked", "expiring", "active", "expired", "released", "gone", "kept", "reclaimed"];
+function claimKey(c) {
+  return c.reclaim ? (c.reclaim.ready ? "reclaimable" : "blocked") : c.state;
+}
+function leaseSpan(seconds) {
+  const s = Math.abs(seconds);
+  if (s >= 2 * 86400) return `${Math.round(s / 86400)} days`;
+  if (s >= 2 * 3600) return `${Math.round(s / 3600)} h`;
+  return `${Math.max(1, Math.round(s / 60))} min`;
+}
+function claimLease(c, key) {
+  const box = el("div", `lease ${key}`);
+  const track = el("span", "track"),
+    fill = el("i");
+  const now = Date.now() / 1000,
+    left = c.expires - now;
+  const open = c.state === "active" || c.state === "expiring";
+  fill.style.width = open ? `${Math.max(2, Math.min(100, (100 * left) / (c.ttl_hours * 3600)))}%` : "0";
+  track.append(fill);
+  const text = open
+    ? `${leaseSpan(left)} left`
+    : c.state === "expired"
+      ? `Expired ${leaseSpan(left)} ago`
+      : c.state === "released"
+        ? `Released ${ago(c.released)}`
+        : c.state === "kept"
+          ? `Kept ${ago(c.released)}`
+          : c.state === "reclaimed"
+            ? `Trash ${ago(c.closed)}`
+            : "Folder gone";
+  box.append(track, el("span", "when", text));
+  box.title = `${c.ttl_hours} h lease · until ${timeLabel(c.expires)}${c.renewals ? ` · renewed ${counted(c.renewals, "time")}` : ""}`;
+  return box;
+}
+function claimHolder(c) {
+  // Every process that held the claim must be gone; a done release waives the releaser.
+  const all = [c.holder, ...(c.others || [])];
+  const counted = c.closed ? [] : all.filter((h) => !(c.state === "released" && h.released));
+  const run = counted.some((h) => h.running === true) ? "on" : counted.some((h) => h.running == null) ? "unknown" : "off";
+  const name = c.holder.client || c.holder.process || "agent";
+  const chip = el("span", `holder ${run}`);
+  chip.append(el("i"), el("span", null, all.length > 1 ? `${name} +${all.length - 1}` : name));
+  const said = (h) => (c.closed ? "claim closed" : h.released && c.state === "released" ? "released it" : h.running === true ? "running" : h.running === false ? "exited" : "unknown");
+  chip.title = all
+    .map((h, n) => {
+      const who = h.client || h.process || "agent";
+      const role = n ? ` (${h.as === "release" ? "released" : "renewed"})` : "";
+      return [`${who}${role} · ${said(h)}`, h.pid ? `pid ${h.pid}${h.process && h.process !== who ? ` (${h.process})` : ""}` : null, n ? null : h.cwd].filter(Boolean).join(" · ");
+    })
+    .join("\n");
+  return chip;
+}
+function claimRow(c) {
+  const key = claimKey(c);
+  const row = el("div", `claim ${key}`);
+  const [title, meaning] = CLAIM_STATES[key];
+  const badge = el("span", `claim-state ${key}`, title);
+  badge.title = meaning;
+  const where = el("button", "where");
+  where.type = "button";
+  const head = el("span", "head");
+  head.append(el("span", "name", base(c.path)), el("span", "sub", disp(dirOf(c.path))));
+  where.append(head, el("span", "purpose", c.purpose));
+  const blockers = c.reclaim?.blockers || [];
+  if (blockers.length) {
+    const why = el("span", "why", blockers.length > 1 ? `${blockers[0]} · +${blockers.length - 1}` : blockers[0]);
+    where.append(why);
+  } else if (c.note) where.append(el("span", "why", c.note));
+  where.title = [c.path, c.purpose, ...blockers].join("\n");
+  where.onclick = () => (["reclaimed", "gone"].includes(c.state) ? null : reveal(c.path));
+  const gone = c.state === "gone" || c.state === "reclaimed";
+  const size = el("span", "size", bytes(gone ? null : c.size?.bytes));
+  if (gone && c.size?.bytes != null) size.title = `Last measured ${bytes(c.size.bytes)}`;
+  else if (c.size && !c.size.complete) size.title = "Too many files to count";
+  const act = key === "reclaimable" ? button("Review", "ghost", () => confirmTrash([c.path])) : el("span");
+  row.append(badge, where, claimLease(c, key), size, claimHolder(c), act);
+  return row;
+}
+async function agentClaims() {
+  const data = await api("/api/claims");
+  const s = data.summary;
+  const list = [...data.claims].sort((a, b) => CLAIM_ORDER.indexOf(claimKey(a)) - CLAIM_ORDER.indexOf(claimKey(b)) || b.created - a.created);
+  $("claim-count").textContent = s.open ? `${count(s.open)} open` : "";
+  $("claim-sum").replaceChildren();
+  if (s.reclaimable) {
+    const sum = el("span", "ready", `${count(s.reclaimable)} reclaimable · ${bytes(s.reclaimable_bytes)}`);
+    $("claim-sum").append(sum);
+  }
+  const more = data.total > data.claims.length ? [empty(`+${count(data.total - data.claims.length)} more in list_claims`)] : [];
+  $("claims").replaceChildren(...(list.length ? [...list.map(claimRow), ...more] : [empty("No claims. Agents claim the folders they make with claim_path.")]));
+}
 async function agent() {
   await knowPlatform();
   const linux = state.platform === "linux";
   $("config").textContent = JSON.stringify(await api("/api/mcp"), null, 2);
   $("config-hint").hidden = !linux;
-  await agentLabels();
+  // Claims check processes, files and git: they load on their own.
+  agentClaims().catch((e) => $("claims").replaceChildren(empty(e.message)));
+  await Promise.all([agentSessions(), agentLabels()]);
   $("agent-removal").checked = (await api("/api/agent")).removal;
   // Reading tools first, then the ones that change something.
   const tools = TOOLS.filter(([key]) => !linux || !MAC_TOOLS.has(key));
@@ -4450,6 +5298,13 @@ for (const b of $("change-window").querySelectorAll("button"))
       pressed("change-window", "window", state.changeWindow);
       await changes();
     });
+for (const b of $("sess-window").querySelectorAll("button"))
+  b.onclick = () =>
+    work(b, async () => {
+      state.sessWindow = b.dataset.window;
+      pressed("sess-window", "window", state.sessWindow);
+      await agentSessions();
+    });
 window.addEventListener("hashchange", () => {
   moved();
   render().catch((e) => notice(e.message));
@@ -4458,6 +5313,7 @@ setInterval(() => {
   if (document.hidden) return;
   if (state.view === "overview") overview().catch(() => {});
   else refreshStatus().catch(() => {});
+  if (state.view === "agent") agentSessions().catch(() => {});
 }, 30000);
 setInterval(() => {
   if (!document.hidden && state.scanning) refreshStatus().catch(() => {});

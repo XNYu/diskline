@@ -17,6 +17,8 @@
 }
 .rules-main {
   min-width: 0;
+  /* The list sizes its columns to its own width, so it fits with the rule panel open too. */
+  container: rules / inline-size;
 }
 #rules .grow-space {
   flex: 1;
@@ -159,6 +161,9 @@
 /* ---------- grouped list ---------- */
 .rule-list {
   min-width: 0;
+  --rc-amt: 200px;
+  --rc-last: 112px;
+  --rc-next: 104px;
 }
 .rgroup {
   position: sticky;
@@ -189,8 +194,9 @@
   font-weight: 400;
 }
 .rrow {
+  position: relative;
   display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) auto 220px 120px 110px;
+  grid-template-columns: 14px minmax(0, 1fr) var(--rc-amt) var(--rc-last) var(--rc-next);
   align-items: center;
   gap: 14px;
   min-height: 34px;
@@ -221,9 +227,10 @@
   overflow: hidden;
   white-space: nowrap;
 }
+/* The name stays whole; what the rule does gives way first. */
 .rrow-name b {
   flex: none;
-  max-width: 60%;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 500;
@@ -279,22 +286,36 @@
   color: var(--wait);
   font-weight: 500;
 }
-/* Actions show on hover, on the chosen row and while the keyboard is in the row. */
+/* Actions float over the Next column (as in Gmail and GitHub lists) and show on hover, or
+   while the keyboard is on the row; the rule panel has the same actions. */
 .rrow-acts {
+  position: absolute;
+  top: 50%;
+  right: 28px;
+  z-index: 1;
   display: flex;
   justify-content: flex-end;
   gap: 2px;
+  /* Covers the whole Next column, dots that sit on its left edge included. */
+  box-sizing: border-box;
+  min-width: calc(var(--rc-next) + 8px);
+  padding-left: 6px;
+  background: inherit;
+  transform: translateY(-50%);
   opacity: 0;
+  pointer-events: none;
 }
 .rrow:hover .rrow-acts,
-.rrow[aria-current="true"] .rrow-acts,
-.rrow:focus-within .rrow-acts,
+.rrow:focus-visible .rrow-acts,
+.rrow-acts:focus-within,
 .rrow-acts:has([aria-expanded="true"]) {
   opacity: 1;
+  pointer-events: auto;
 }
 @media (hover: none) {
   .rrow-acts {
     opacity: 1;
+    pointer-events: auto;
   }
 }
 .rib {
@@ -428,6 +449,11 @@
   font: 600 var(--fs-xl)/1.2 var(--fd);
   letter-spacing: -0.015em;
   overflow-wrap: anywhere;
+}
+.rp-what {
+  margin-bottom: 2px;
+  color: var(--t2);
+  font-size: var(--fs);
 }
 .rp-where {
   color: var(--t3);
@@ -707,11 +733,8 @@
     padding-left: 16px;
     padding-right: 16px;
   }
-  .rrow {
-    grid-template-columns: 14px minmax(0, 1fr) auto 68px 96px;
-  }
-  .rgroup-sum {
-    margin-right: 108px;
+  .rrow-acts {
+    right: 16px;
   }
   .rrow-bars,
   .rrow-keep {
@@ -864,6 +887,140 @@
   background: color-mix(in oklch, var(--bad) 9%, transparent);
   color: var(--bad);
   font-size: var(--fs);
+}
+
+/* build outputs: both tiers in one bar, then projects and their outputs */
+#preview .bo {
+  margin: 12px 0;
+  --safe: var(--shrink);
+  --review: var(--warn);
+}
+#preview .bo-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+  background: var(--hover);
+}
+#preview .bo-bar i {
+  flex: 0 1 0;
+  min-width: 3px;
+}
+#preview .bo i.safe,
+#preview .bo-key b.safe {
+  background: var(--safe);
+}
+#preview .bo i.review,
+#preview .bo-key b.review {
+  background: var(--review);
+}
+#preview .bo .off {
+  opacity: 0.45;
+}
+#preview .bo-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 7px;
+  color: var(--t2);
+  font-size: var(--fs-s);
+}
+#preview .bo-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+#preview .bo-key b {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+#preview .bo-key strong {
+  color: var(--t1);
+  font-weight: 600;
+}
+#preview .bo-list {
+  max-height: 300px;
+  margin-top: 10px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--line);
+}
+#preview .bo-proj {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 2px 3px;
+  border-top: 1px solid var(--line);
+}
+#preview .bo-path {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--t1);
+  font: 500 var(--fs-s) var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#preview .bo-age {
+  margin-left: auto;
+  padding-left: 8px;
+  color: var(--t3);
+  font-size: var(--fs-s);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#preview .bo-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px 88px 62px;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 2px 3px 14px;
+  font-size: var(--fs-s);
+}
+#preview .bo-row:last-child {
+  padding-bottom: 8px;
+}
+#preview .bo-name {
+  overflow: hidden;
+  color: var(--t2);
+  font-family: var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#preview .bo-tier {
+  justify-self: start;
+  padding: 0 5px;
+  border-radius: var(--r-s);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 16px;
+}
+#preview .bo-tier.safe {
+  background: color-mix(in oklch, var(--safe) 14%, transparent);
+  color: color-mix(in oklch, var(--safe) 75%, var(--t1));
+}
+#preview .bo-tier.review {
+  background: color-mix(in oklch, var(--review) 18%, transparent);
+  color: color-mix(in oklch, var(--review) 55%, var(--t1));
+}
+#preview .bo-meter {
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--hover);
+}
+#preview .bo-meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+#preview .bo-size {
+  color: var(--t2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 /* rule editor: Schedule and Only when */
@@ -1057,7 +1214,7 @@
 .rh-stack.none { background: var(--line); }
 .rh-stack i { display: block; }
 .rrow-what { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--t3); font-size: var(--fs-s); }
-.rcols { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto 220px 120px 110px; gap: 14px; padding: 0 28px; color: var(--t3); font-size: var(--fs-xs); height: 20px; align-items: end; }
+.rcols { display: grid; grid-template-columns: 14px minmax(0, 1fr) var(--rc-amt) var(--rc-last) var(--rc-next); gap: 14px; padding: 0 28px; color: var(--t3); font-size: var(--fs-xs); height: 20px; align-items: end; }
 .ramount { display: grid; grid-template-columns: minmax(0, 1fr) 76px; gap: 10px; align-items: center; }
 .ramount b { text-align: right; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ramount b.none { color: var(--t3); font-weight: 400; }
@@ -1065,17 +1222,310 @@
 .rbar i { display: block; height: 100%; min-width: 2px; border-radius: 3px; }
 .rbar i.est { background: repeating-linear-gradient(135deg, var(--shrink) 0 2px, color-mix(in oklch, var(--shrink) 32%, transparent) 2px 4.5px); }
 .rbar i[style*="width: 0%"] { min-width: 0; }
-.rq { grid-column: 1 / -1; justify-self: start; padding: 0 8px; border-radius: var(--r-pill); outline: 1.5px dashed var(--t3); outline-offset: -1.5px; color: var(--t3); font-size: var(--fs-xs); line-height: 17px; }
+.rq { grid-column: 1 / -1; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; border-radius: var(--r-pill); outline: 1.5px dashed var(--t3); outline-offset: -1.5px; color: var(--t3); font-size: var(--fs-xs); line-height: 17px; }
 .rlast { display: flex; align-items: center; gap: 6px; font-size: var(--fs-s); color: var(--t2); white-space: nowrap; min-width: 0; }
 .rlast .none { color: var(--t3); }
-.rskip { flex: none; overflow: hidden; text-overflow: ellipsis; color: color-mix(in oklch, var(--warn) 70%, var(--t1)); background: color-mix(in oklch, var(--warn) 16%, transparent); }
+.rskip { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: color-mix(in oklch, var(--warn) 70%, var(--t1)); background: color-mix(in oklch, var(--warn) 16%, transparent); }
 .rnext { position: relative; height: 14px; width: 100%; }
 .rnext::before { content: ""; position: absolute; inset: 6px 0 auto; height: 2px; border-radius: 2px; background: var(--line); }
 .rnext i { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--acc); }
 .rnext i.later { background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--acc); }
 .rnext i.wait { background: var(--warn); }
-.rfold { width: 100%; text-align: left; color: var(--t2); }
+/* Folded rules: the summary across the row, their names on a second line under it. */
+.rfold { width: 100%; text-align: left; color: var(--t2); row-gap: 2px; padding-top: 6px; padding-bottom: 6px; }
+.rfold > .rfold-mark { grid-area: 1 / 1; }
+.rfold > .rrow-name { grid-area: 1 / 2 / 2 / 5; }
+.rfold > :last-child { grid-area: 1 / 5; }
 .rfold .rrow-name b { color: var(--t2); }
 .rfold-mark { color: var(--t3); text-align: center; font-weight: 600; }
-.rfold-chips { grid-column: span 2; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 0; }
+.rfold-chips { grid-area: 2 / 2 / 3 / 6; display: flex; flex-wrap: wrap; gap: 4px; }
+@container rules (max-width: 900px) {
+  .rule-list { --rc-amt: 160px; --rc-next: 92px; }
+}
+@container rules (max-width: 640px) {
+  .rule-list { --rc-amt: 120px; --rc-last: 100px; --rc-next: 84px; }
+  .rrow:not(.rfold) .rrow-what { display: none; }
+}
+@container rules (max-width: 520px) {
+  .rule-list { --rc-amt: 72px; --rc-last: 84px; --rc-next: 64px; }
+  .rules-bar, .rgroup, .rrow, .rcols { padding-left: 16px; padding-right: 16px; }
+  .rrow-acts { right: 16px; }
+  .ramount { grid-template-columns: minmax(0, 1fr); }
+  .rbar { display: none; }
+}
 .rfold .rnext i { width: 7px; height: 7px; top: 3.5px; margin-left: -3.5px; background: var(--t3); }
+
+/* ---------- duplicates: copies of large files and what removing them frees ---------- */
+#rules .dups .seg.pill button {
+  height: 24px;
+}
+#rules #dups-find {
+  min-width: 64px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+#rules #dups-find.busy {
+  color: var(--acc);
+}
+.dup-ring {
+  width: 14px;
+  height: 14px;
+}
+.dup-ring circle {
+  fill: none;
+  stroke-width: 2;
+}
+.dup-ring .track {
+  stroke: var(--hover);
+}
+.dup-ring .done {
+  stroke: var(--acc);
+  stroke-linecap: round;
+}
+/* Solid: what removing the extra copies frees. Lighter: shared by clones. */
+.dup-bar {
+  display: block;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--hover);
+  overflow: hidden;
+}
+.dup-bar i {
+  position: relative;
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--acc);
+}
+.dup-bar .kept {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--panel);
+  opacity: 0.62;
+}
+/* Striped: copies inside apps, installs or projects, which stay. */
+.dup-bar .held {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(90deg, var(--panel) 0 2px, color-mix(in srgb, var(--acc) 30%, var(--panel)) 2px 4px);
+}
+.dup-bar.wide {
+  height: 10px;
+}
+.dup-hero {
+  display: flex;
+  align-items: flex-end;
+  gap: 28px;
+  padding: 4px 2px 16px;
+}
+.dup-total {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding-bottom: 2px;
+}
+.dup-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: var(--fs-xs);
+  color: var(--t3);
+  white-space: nowrap;
+}
+.dup-legend .key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  background: none;
+}
+.dup-legend .key::before {
+  content: "";
+  position: relative;
+  width: 14px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--acc);
+}
+.dup-legend .key.kept::before {
+  background: color-mix(in srgb, var(--acc) 38%, var(--panel));
+}
+.dup-legend .key.kept::after {
+  content: none;
+}
+.dup-legend .key.held::before {
+  background: repeating-linear-gradient(90deg, var(--panel) 0 2px, color-mix(in srgb, var(--acc) 30%, var(--panel)) 2px 4px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 25%, var(--panel));
+}
+.dup-row {
+  border-top: 1px solid var(--line);
+}
+.dup-head {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(80px, 180px) 70px 112px 14px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.dup-head:hover {
+  background: var(--hover);
+}
+.dup-n {
+  color: var(--t2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.dup-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dup-name .name,
+.dup-name .sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dup-name .name {
+  font-weight: 500;
+}
+.dup-name .sub {
+  color: var(--t3);
+  font-size: var(--fs-s);
+}
+.dup-frees {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dup-frees b {
+  font-weight: 600;
+}
+.dup-frees b.none,
+.dup-frees .rq {
+  color: var(--t3);
+  font-weight: 500;
+}
+.dup-kind {
+  display: flex;
+  justify-content: flex-start;
+  min-width: 0;
+}
+#rules .dup-kind .chip {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--t3);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#rules .dup-kind .chip.partial,
+#rules .dup-kind .chip.inside {
+  color: var(--t2);
+}
+#rules .dups .chip.keep {
+  background: color-mix(in srgb, var(--acc) 14%, var(--panel));
+  color: var(--acc);
+}
+.dup-copies {
+  display: grid;
+  gap: 2px;
+  padding: 2px 2px 10px 46px;
+}
+.dup-copy {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+  font-size: var(--fs-s);
+  color: var(--t2);
+}
+.dup-copy.keep {
+  color: var(--t1);
+}
+.dup-dot {
+  justify-self: center;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--t3);
+}
+.dup-dot.held {
+  background: none;
+  box-shadow: inset 0 0 0 1.2px var(--t3);
+}
+.dup-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+.dup-facts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--t3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.dup-label {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dup-act {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 6px;
+}
+#rules .dups .ghost.pill.risky {
+  color: var(--bad);
+}
+.dup-more {
+  margin: 8px 0 0 46px;
+}
+.dup-all {
+  justify-self: start;
+  margin: 4px 0 0 50px;
+}
+.dup-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-xs);
+}
+#rules .dup-foot .chip.partial {
+  color: var(--warn);
+  background: none;
+}
+@media (max-width: 760px) {
+  .dup-head {
+    grid-template-columns: 30px minmax(0, 1fr) 64px 14px;
+  }
+  .dup-head .dup-bar,
+  .dup-head .dup-kind {
+    display: none;
+  }
+  .dup-hero {
+    flex-wrap: wrap;
+  }
+}

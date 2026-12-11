@@ -95,7 +95,7 @@
               <div class="panel-head">
                 <h2>Top writers</h2>
                 <div class="seg" id="modes">
-                  <button data-mode="interval" aria-pressed="true">5 min</button><button data-mode="lifetime">Lifetime</button>
+                  <button data-mode="interval" aria-pressed="true">5 min</button><button data-mode="lifetime">Lifetime</button><button data-mode="agents" title="Coding-agent sessions, bytes written in 24 hours">Agents</button>
                 </div>
               </div>
               <div id="writers" class="mini-list"></div>
@@ -114,6 +114,16 @@
             <section class="panel">
               <div class="panel-head"><h2>Needs you</h2></div>
               <div id="needs" class="mini-list"></div>
+            </section>
+          </div>
+          <div class="grid3 builds" id="builds" hidden>
+            <section class="panel span2">
+              <div class="panel-head"><h2>Builds</h2><span class="hint" id="builds-note"></span></div>
+              <div id="run-list" class="run-list"></div>
+            </section>
+            <section class="panel">
+              <div class="panel-head"><h2>Headroom</h2><select class="pick" id="headroom-label" aria-label="Command"></select></div>
+              <div id="headroom" class="headroom"></div>
             </section>
           </div>
           <div class="grid3 lower">
@@ -184,6 +194,10 @@
           </div>
           <div id="rule-list" class="rule-list" role="list" aria-label="Cleanup rules"></div>
           <div class="rules-more">
+          <section class="panel dups" id="dups-panel" aria-labelledby="dups-title">
+            <div class="panel-head"><h2 id="dups-title">Duplicates</h2><span class="hint" id="dups-when"></span><span class="grow-space"></span><div class="seg pill" id="dups-scope" role="group" aria-label="Where"><button type="button" data-under="~" aria-pressed="true">Home</button><button type="button" data-under="/" aria-pressed="false">Disk</button></div><button class="ghost pill" id="dups-find" type="button">Find</button></div>
+            <div id="dups"></div>
+          </section>
           <section class="panel rules-history">
             <div class="panel-head"><h2>History</h2><span class="hint">90 days</span></div>
             <div id="audit"></div>
@@ -194,6 +208,17 @@
         </section>
 
         <section id="agent" class="view" hidden>
+          <section class="agent-sec" id="sessions-sec">
+            <div class="sec-head">
+              <h2>Sessions</h2><span class="c" id="sess-count"></span><span class="sp"></span>
+              <div class="seg" id="sess-window">
+                <button data-window="1h">1h</button><button data-window="24h" aria-pressed="true">24h</button><button data-window="7d">7d</button><button data-window="30d">30d</button>
+              </div>
+            </div>
+            <div class="sess-share" id="sess-share" hidden></div>
+            <div class="sess-head" id="sess-head" hidden><span></span><span>Folder</span><span>Written</span><span></span><span title="Size change of the working folder since the session started; any process may have caused it">Δ since start</span><span>Writes</span><span></span></div>
+            <div id="sessions" class="sessions"></div>
+          </section>
           <section class="agent-sec">
             <div class="sec-head"><h2>MCP config</h2><span class="c">stdio</span><span class="sp"></span><button id="copy" class="primary">Copy</button></div>
             <pre id="config"></pre>
@@ -205,6 +230,10 @@
               <label class="toggle"><input type="checkbox" id="agent-removal" /><span>Let agents enable cleanup rules, move items to the Trash, turn alerts off and allow protected folders</span></label>
               <p class="hint">Off by default. Agents can always read, draft disabled rules and pause rules, and each removal still needs a preview first.</p>
             </div>
+          </section>
+          <section class="agent-sec">
+            <div class="sec-head"><h2>Claims</h2><span class="c" id="claim-count"></span><span class="sp"></span><span class="claim-sum" id="claim-sum"></span></div>
+            <div id="claims" class="claims"></div>
           </section>
           <section class="agent-sec">
             <div class="sec-head"><h2>Labels from agents</h2><span class="c" id="agent-label-count"></span></div>

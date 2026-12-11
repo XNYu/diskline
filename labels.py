@@ -441,9 +441,12 @@ def rate_limit(conn, now):
         )
 
 
-def set_label(path, label, category, note=None, actor="user"):
+def set_label(path, label, category, note=None, actor="user", on_disk=False):
     """Create or change the label on a recorded folder. actor is "user" (the
-    dashboard) or "agent" (MCP); an agent cannot touch the owner's label."""
+    dashboard) or "agent" (MCP); an agent cannot touch the owner's label.
+    on_disk: the caller opened path as a real folder (claims.py labels the
+    folder it claims, which the scanner records only from 16 MiB); never set
+    from a tool argument."""
     if actor not in ("user", "agent"):
         raise ValueError("Invalid actor")
     new = {
@@ -460,6 +463,8 @@ def set_label(path, label, category, note=None, actor="user"):
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         found = recorded(conn, key)
+        if not found and on_disk is True:
+            found = (key, "d")
         if not found or found[1] not in FOLDER_KINDS:
             raise ValueError(NOT_RECORDED)
         key = found[0]
